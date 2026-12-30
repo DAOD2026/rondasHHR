@@ -159,6 +159,15 @@ export async function openClinicalForm(ctx, opts) {
     }
   }
   opts.setup?.(form);
+  const markSaveFailed = () => {
+    pendingSave = true;
+    err.textContent = 'No se pudieron guardar los cambios. Revisa el almacenamiento y vuelve a intentarlo.';
+    saveStatus.textContent = 'Cambios pendientes de guardar.';
+  };
+  const onStorageError = () => {
+    if (active) markSaveFailed();
+  };
+  window.addEventListener('hhr:storage-error', onStorageError);
   const remember = (force = false) => {
     if (!sessionValid()) {
       dismiss();
@@ -167,9 +176,11 @@ export async function openClinicalForm(ctx, opts) {
     const values = readValues();
     if (!force && Object.keys(values).every((key) => values[key] === previous[key])) return true;
     if (!opts.remember(values, previous)) {
-      pendingSave = true;
-      err.textContent = 'No se pudieron guardar los cambios. Revisa el almacenamiento y vuelve a intentarlo.';
-      saveStatus.textContent = 'Cambios pendientes de guardar.';
+      markSaveFailed();
+      return false;
+    }
+    if (force && !ctx.persist(() => ctx.store.saveDraft(ctx.rec))) {
+      markSaveFailed();
       return false;
     }
     if (pendingSave) err.textContent = '';
@@ -195,13 +206,16 @@ export async function openClinicalForm(ctx, opts) {
       resolve(undefined);
     };
     dlg.addEventListener('close', dismiss, { once: true });
-    const requestClose = () => {
-      if (building || remember()) dismiss();
+    const requestClose = async () => {
+      if (building) return dismiss();
+      if (!remember(pendingSave)) return;
+      await ctx.store.flush();
+      if (!pendingSave) dismiss();
     };
-    required(form.querySelector('[data-action="cancel"]'), 'el botón Cerrar').addEventListener('click', requestClose);
+    required(form.querySelector('[data-action="cancel"]'), 'el botón Cerrar').addEventListener('click', () => void requestClose());
     dlg.addEventListener('cancel', (event) => {
       event.preventDefault();
-      requestClose();
+      void requestClose();
     });
     observer.observe(root, { attributes: true, attributeFilter: ['class'] });
     const edited = () => {
@@ -278,6 +292,7 @@ export async function openClinicalForm(ctx, opts) {
   unsubscribe();
   unsubscribeData();
   unsubscribeAttention();
+  window.removeEventListener('hhr:storage-error', onStorageError);
   window.removeEventListener('beforeunload', beforeUnload);
   if (sameContext()) opts.anchor.focus();
 }

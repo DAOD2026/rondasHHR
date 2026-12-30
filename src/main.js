@@ -8,6 +8,7 @@ import { createRepo } from './storage/repo.js';
 import { idbBackend, localStorageBackend } from './storage/backends.js';
 import { sealedBackend, sealedStorage } from './storage/sealed.js';
 import { createPcVault } from './storage/pcVault.js';
+import { idbDeviceKeyStore } from './storage/deviceKey.js';
 import { blankRecord } from './core/record.js';
 import { STORAGE_KEYS as K, SEALED_KEYS } from './config/catalogs.js';
 import { createContext } from './ui/context.js';
@@ -99,15 +100,42 @@ async function openRepo(storage, practice, locked) {
   }
 }
 
+/** Almacén de llave de dispositivo si corresponde (IndexedDB disponible y fuera de modo práctica). @param {boolean} practice */
+const makeDeviceKey = (practice) => (!practice && globalThis.indexedDB ? idbDeviceKeyStore(dbName(false)) : null);
+
+/**
+ * Abre la bóveda del PC en modo dispositivo si no hay cuentas ni PIN (cifra desde el primer uso).
+ * @param {boolean} practice
+ * @param {boolean} locked
+ * @param {ReturnType<typeof createPcVault>} pcVault
+ * @param {ReturnType<typeof createRepo>} repo
+ * @param {import('./storage/store.js').KeyValueStorage} storage
+ */
+async function initLocalVault(practice, locked, pcVault, repo, storage) {
+  if (practice) return;
+  if (pcVault.state !== 'clear' && !pcVault.hasDeviceEnvelope) return;
+  const opened = await pcVault.ensureLocalEncryption();
+  if (opened && locked) {
+    const { migrated } = await repo.init({ legacy: readLegacyData(storage), clearLegacy: () => clearLegacyData(storage) });
+    if (migrated) toast(`Datos actualizados al nuevo almacenamiento (${migrated} atenciones).`, 4000);
+  }
+}
+
 async function main() {
   const base = getStorage();
   const practice = isPractice();
   const { persistent } = base;
   // Modo práctica: almacenamiento propio (los datos reales no se tocan).
   const plain = practice ? prefixedStorage(base.storage) : base.storage;
-  // Datos de este PC cifrados con la clave personal (ADR 0016): con llave, todo empieza cerrado hasta entrar.
+  // Datos de este PC cifrados siempre (ADR 0016): con llave guardada se empieza cerrado hasta abrirla.
   const locked = !practice && !!plain.getItem(K.pcKey);
-  const sealedLs = sealedStorage(plain, SEALED_KEYS, { locked, onError: (e) => logError('almacenamiento', e) });
+  const sealedLs = sealedStorage(plain, SEALED_KEYS, {
+    locked,
+    onError: (e) => {
+      logError('almacenamiento', e);
+      window.dispatchEvent(new Event('hhr:storage-error'));
+    },
+  });
   const storage = sealedLs.storage;
   const { repo, sealed } = await openRepo(storage, practice, locked);
   /** Carga lo cifrado al abrir la llave tras entrar (se asigna cuando existe el contexto). */
@@ -116,9 +144,11 @@ async function main() {
     storage: plain,
     name: K.pcKey,
     targets: sealed ? [sealedLs, sealed] : [sealedLs],
+    deviceKey: makeDeviceKey(practice),
     // La primera vez los datos ya estaban cargados (legibles): solo se cifraron.
     onOpen: ({ first }) => (first ? undefined : afterUnlock()),
   });
+  await initLocalVault(practice, locked, pcVault, repo, storage);
   // Otra pestaña creó la llave: esta (sin llave) recarga para no seguir guardando legible.
   window.addEventListener('storage', (e) => {
     if (e.key === K.pcKey && e.newValue && pcVault.state === 'clear') void repo.flush().then(() => location.reload());
@@ -178,7 +208,7 @@ async function main() {
     ctx.showTab(hasActiveAttention(ctx.rec) ? 't-at' : 't-reg');
   };
   ctx.accounts = createAccountsController(ctx, { vault: pcVault });
-  const lock = createLock(ctx);
+  const lock = createLock(ctx, { vault: pcVault });
   ctx.lock = lock;
   ctx.accounts.start(); // con cuentas activadas, muestra el ingreso (o recupera la sesión de la pestaña)
   // Con PIN: abrir una pestaña nueva no bloquea las otras. Con cuentas, el ingreso ya protege.

@@ -37,7 +37,7 @@ test('nombres: migra sin adivinar, conserva el vínculo al organizar un nombre s
   const master = normalizePatient(patientUpdateFromRecord(saved, p, 20));
   assert.equal(master.id, p.id);
   assert.equal(master.f.paciente_nombres, 'María José');
-  assert.equal(patientIdFor({ ...split }), patientIdFor({ paciente_nombre: 'Torres Paredes María José' }));
+  assert.equal(patientIdFor({ ...split }), null, 'sin RUT no deriva id del nombre');
   assert.equal(isAttended({ f: split }), false);
   const another = { ...saved, id: 'another' };
   assert.equal(findDuplicate(another, [old]), old);

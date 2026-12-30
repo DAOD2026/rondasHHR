@@ -28,7 +28,7 @@ export default async (req) => {
     // Cuentas de usuario (ADR 0014 / M-12): secretos separados si existen, con fallback a SYNC_TOKEN_SHA256.
     accounts: createAccounts({
       store,
-      secret: hex(process.env.ACCOUNTS_SERVER_SECRET) || hex(process.env.SYNC_TOKEN_SHA256),
+      secret: hex(process.env.ACCOUNTS_SERVER_SECRET),
       teamSecret: hex(process.env.SYNC_TOKEN_SHA256),
       totpSecret: hex(process.env.TOTP_ENC_KEY),
     }),

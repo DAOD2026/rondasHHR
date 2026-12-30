@@ -267,7 +267,13 @@ describe('M-04 y M-05: auditoría ampliada, log de errores cifrado/sanitizado y 
     const keys = await deriveTeamKeys('K7QM3-XRT9P-ZAWD4-N8F2C');
     const clock = { t: Date.UTC(2026, 10, 15, 12) };
     const blobs = memoryBlobStore();
-    const accounts = createAccounts({ store: blobs, secret: tokenHash(keys.token), now: () => clock.t });
+    const accounts = createAccounts({
+      store: blobs,
+      secret: '11'.repeat(32),
+      teamSecret: tokenHash(keys.token),
+      totpSecret: '22'.repeat(32),
+      now: () => clock.t,
+    });
     const raw = memoryStorage();
     const store = createStore(raw, { flush: async () => {} });
     let tab = null;

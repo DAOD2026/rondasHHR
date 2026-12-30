@@ -124,8 +124,9 @@ describe('record', () => {
       ),
       now,
     );
-    assert.deepEqual(bad.errors, []);
-    for (const k of ['paciente_rut', 'paciente_edad', 'od_pio', 'fecha_atencion', 'catSeg']) assert.equal(bad.fields[k]?.level, 'warn', k);
+    assert.deepEqual(bad.errors, ['RUT con dígito verificador inválido']);
+    assert.equal(bad.fields.paciente_rut?.level, 'error', 'RUT inválido bloquea el guardado');
+    for (const k of ['paciente_edad', 'od_pio', 'fecha_atencion', 'catSeg']) assert.equal(bad.fields[k]?.level, 'warn', k);
   });
 
   test('patientKey prioriza RUT y normaliza nombre', () => {

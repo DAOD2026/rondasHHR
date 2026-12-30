@@ -59,13 +59,13 @@ import { newUserId } from '../src/core/accounts.js';
 
 const TEAM_PASS = 'K7QM3-XRT9P-ZAWD4-N8F2C';
 
-/** Crea un servidor de cuentas + sync con secretos separados o heredados y un administrador autenticado con 2FA. */
-async function setupServer({ separateSecrets = false, initialIter = 100_000, nowRef = { t: Date.parse('2026-12-01T12:00:00Z') } } = {}) {
+/** Crea un servidor de cuentas + sync con secretos dedicados y un administrador autenticado con 2FA. */
+async function setupServer({ initialIter = 100_000, nowRef = { t: Date.parse('2026-12-01T12:00:00Z') } } = {}) {
   const store = memoryBlobStore();
   const team = await deriveTeamKeys(TEAM_PASS, 1000);
   const teamSecret = tokenHash(team.token);
-  const secret = separateSecrets ? '11'.repeat(32) : teamSecret;
-  const totpSecret = separateSecrets ? '22'.repeat(32) : '';
+  const secret = '11'.repeat(32);
+  const totpSecret = '22'.repeat(32);
   const accounts = createAccounts({
     store,
     secret,
@@ -365,24 +365,24 @@ describe('M-11: Módulo ARSOP (30 días), bloqueo temporal y auditoría históri
 });
 
 describe('M-12: Segregación de roles en servidor, secretos separados, PBKDF2 600k y rotación de K', () => {
-  test('secretos separados (ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY) con compatibilidad de descifrado TOTP', async () => {
-    const env = await setupServer({ separateSecrets: true });
+  test('secretos separados obligatorios (ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY distintos de SYNC_TOKEN_SHA256)', async () => {
+    const env = await setupServer();
     const est = await env.call('usuarios', { token: env.admin.token });
     assert.equal(est.status, 200);
     assert.equal(est.body.seguridad.secretosSeparados, true);
     assert.equal(est.body.seguridad.totpSeparado, true);
 
-    // TOTP cifrado con clave anterior sigue descifrándose al activar TOTP_ENC_KEY dedicado.
-    const oldSecrets = createSecrets('11'.repeat(32));
-    const sealedOld = await oldSecrets.encryptTotpSecret('u123', 'JBSWY3DPEHPK3PXP');
     const newSecrets = createSecrets({ secret: '11'.repeat(32), teamSecret: '33'.repeat(32), totpSecret: '22'.repeat(32) });
+    assert.equal(newSecrets.ready, true);
     assert.equal(newSecrets.separated, true);
     assert.equal(newSecrets.totpSeparated, true);
-    assert.equal(await newSecrets.decryptTotpSecret('u123', sealedOld), 'JBSWY3DPEHPK3PXP');
-    // Sin fallback o con dato corrupto falla limpiamente; config vacía queda not ready.
-    await assert.rejects(() => oldSecrets.decryptTotpSecret('u999', sealedOld));
-    await assert.rejects(() => newSecrets.decryptTotpSecret('u999', sealedOld));
+    const sealed = await newSecrets.encryptTotpSecret('u123', 'JBSWY3DPEHPK3PXP');
+    assert.equal(await newSecrets.decryptTotpSecret('u123', sealed), 'JBSWY3DPEHPK3PXP');
+    await assert.rejects(() => newSecrets.decryptTotpSecret('u999', sealed));
+    // Sin secretos dedicados o si coinciden, queda not ready (el servidor responde 503).
     assert.equal(createSecrets({}).ready, false);
+    assert.equal(createSecrets('11'.repeat(32)).ready, false);
+    assert.equal(createSecrets({ secret: '11'.repeat(32), teamSecret: '11'.repeat(32), totpSecret: '22'.repeat(32) }).ready, false);
   });
 
   test('segregación de roles en servidor: administrativo no lee/escribe adjuntos clínicos ni ejecuta purge/clear_space', async () => {

@@ -2,7 +2,7 @@
 
 > Generado por `npm run deps -- --write` (scripts/deps.mjs). La prueba `tests/deps.test.js` falla si aparece un ciclo, una dependencia entre capas no permitida o un paquete externo sin documentar.
 
-Estado: **0 ciclos**, **0 dependencias no permitidas**, 149 módulos.
+Estado: **0 ciclos**, **0 dependencias no permitidas**, 150 módulos.
 
 ## Capas y qué puede usar cada una
 
@@ -34,14 +34,14 @@ flowchart TD
   main -->|1| config
   main -->|2| core
   main -->|1| specialties
-  main -->|5| storage
+  main -->|6| storage
   main -->|29| ui
   specialties -->|10| config
   specialties -->|32| core
   specialties -->|4| lib
   storage -->|1| config
-  storage -->|9| core
-  storage -->|1| lib
+  storage -->|10| core
+  storage -->|2| lib
   storage -->|1| specialties
   sync -->|1| config
   sync -->|14| core
@@ -75,11 +75,11 @@ Para cada módulo: cuántos módulos usa (→) y cuántos lo usan (←).
 
 ### main.js (1)
 
-`main.js` →38 ←0
+`main.js` →39 ←0
 
 ### lib/ (6)
 
-`lib/async.js` →0 ←2 · `lib/qr.js` →1 ←1 · `lib/sha256.js` →0 ←19 · `lib/totp.js` →1 ←2 · `lib/xlsx.js` →1 ←8 · `lib/zip.js` →0 ←4
+`lib/async.js` →0 ←2 · `lib/qr.js` →1 ←1 · `lib/sha256.js` →0 ←20 · `lib/totp.js` →1 ←2 · `lib/xlsx.js` →1 ←8 · `lib/zip.js` →0 ←4
 
 ### config/ (2)
 
@@ -91,15 +91,15 @@ Para cada módulo: cuántos módulos usa (→) y cuántos lo usan (←).
 
 ### core/ (37)
 
-`core/accessLog.js` →0 ←1 · `core/accounts.js` →1 ←10 · `core/arsop.js` →2 ←4 · `core/attachments.js` →3 ←7 · `core/audit.js` →2 ←8 · `core/auditAlerts.js` →0 ←1 · `core/backup.js` →10 ←1 · `core/backupCrypto.js` →3 ←1 · `core/catalog.js` →6 ←10 · `core/clinicalForms.js` →1 ←5 · `core/clock.js` →0 ←14 · `core/compat.js` →0 ←3 · `core/consent.js` →1 ←8 · `core/demo.js` →4 ←1 · `core/errlog.js` →1 ←1 · `core/estadistica.js` →2 ←3 · `core/fhir.js` →8 ←2 · `core/fields.js` →1 ←12 · `core/format.js` →0 ←50 · `core/ges.js` →3 ←3 · `core/guards.js` →0 ←9 · `core/ipd.js` →5 ←1 · `core/lifecycle.js` →6 ←9 · `core/merge.js` →6 ←7 · `core/migrations.js` →2 ←4 · `core/names.js` →0 ←19 · `core/patient.js` →6 ←19 · `core/patientDossier.js` →9 ←1 · `core/pdfAnexos.js` →1 ←1 · `core/pdfTexto.js` →1 ←2 · `core/permissions.js` →0 ←9 · `core/pin.js` →2 ←1 · `core/privacy.js` →0 ←2 · `core/pseudonym.js` →3 ←5 · `core/receta.js` →4 ←1 · `core/record.js` →8 ←29 · `core/serverBackup.js` →1 ←1
+`core/accessLog.js` →0 ←1 · `core/accounts.js` →1 ←10 · `core/arsop.js` →2 ←4 · `core/attachments.js` →3 ←7 · `core/audit.js` →2 ←8 · `core/auditAlerts.js` →0 ←1 · `core/backup.js` →10 ←1 · `core/backupCrypto.js` →3 ←1 · `core/catalog.js` →6 ←10 · `core/clinicalForms.js` →1 ←5 · `core/clock.js` →0 ←14 · `core/compat.js` →0 ←3 · `core/consent.js` →1 ←8 · `core/demo.js` →4 ←1 · `core/errlog.js` →1 ←1 · `core/estadistica.js` →2 ←3 · `core/fhir.js` →8 ←2 · `core/fields.js` →1 ←12 · `core/format.js` →0 ←51 · `core/ges.js` →3 ←3 · `core/guards.js` →0 ←9 · `core/ipd.js` →5 ←1 · `core/lifecycle.js` →6 ←9 · `core/merge.js` →6 ←7 · `core/migrations.js` →4 ←4 · `core/names.js` →0 ←20 · `core/patient.js` →6 ←19 · `core/patientDossier.js` →9 ←1 · `core/pdfAnexos.js` →1 ←1 · `core/pdfTexto.js` →1 ←2 · `core/permissions.js` →0 ←9 · `core/pin.js` →2 ←2 · `core/privacy.js` →0 ←2 · `core/pseudonym.js` →3 ←5 · `core/receta.js` →4 ←1 · `core/record.js` →8 ←29 · `core/serverBackup.js` →1 ←1
 
 ### app/ (2)
 
 `app/attentions.js` →4 ←2 · `app/syncData.js` →2 ←1
 
-### storage/ (5)
+### storage/ (6)
 
-`storage/backends.js` →0 ←2 · `storage/pcVault.js` →2 ←1 · `storage/repo.js` →7 ←1 · `storage/sealed.js` →2 ←2 · `storage/store.js` →3 ←2
+`storage/backends.js` →0 ←2 · `storage/deviceKey.js` →0 ←1 · `storage/pcVault.js` →4 ←1 · `storage/repo.js` →7 ←1 · `storage/sealed.js` →2 ←2 · `storage/store.js` →3 ←2
 
 ### sync/ (20)
 

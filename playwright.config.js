@@ -30,7 +30,13 @@ export default defineConfig({
     command: 'npm run build && node scripts/dev-server.mjs',
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), SYNC_TOKEN_SHA256: tokenHash(token), E2E_RESET: '1' },
+    env: {
+      PORT: String(PORT),
+      SYNC_TOKEN_SHA256: tokenHash(token),
+      ACCOUNTS_SERVER_SECRET: '11'.repeat(32),
+      TOTP_ENC_KEY: '22'.repeat(32),
+      E2E_RESET: '1',
+    },
     timeout: 120_000,
   },
 });

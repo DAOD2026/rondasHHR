@@ -15,7 +15,7 @@ const hex = (v) => (v || '').trim().toLowerCase();
 export default async (req) =>
   createAccounts({
     store: createBlobStore(getStore({ name: 'hhr-rondas', consistency: 'strong' })),
-    secret: hex(process.env.ACCOUNTS_SERVER_SECRET) || hex(process.env.SYNC_TOKEN_SHA256),
+    secret: hex(process.env.ACCOUNTS_SERVER_SECRET),
     teamSecret: hex(process.env.SYNC_TOKEN_SHA256),
     totpSecret: hex(process.env.TOTP_ENC_KEY),
     // Una línea JSON por solicitud (sin RUT, claves ni datos).

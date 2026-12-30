@@ -33,7 +33,7 @@
  */
 import { NAME_PARTS, refreshNames, personName } from './names.js';
 import { sha256 } from '../lib/sha256.js';
-import { rutKey, normalizeText, compareCode } from './format.js';
+import { rutKey, isValidRut, normalizeText, compareCode } from './format.js';
 import { unknownFields, isSafeField } from './compat.js';
 import { isClinicalFormContent } from './clinicalForms.js';
 import { VOIDED_FIELDS, LIFECYCLE_FIELDS, isVoidedRecord } from './fields.js';
@@ -65,19 +65,30 @@ const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
 const isValidId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
 /** @param {string} s */
 const hashId = (s) => Array.from(sha256(s).slice(0, 10), (b) => B32[b & 31]).join('');
+/** Clave canónica solo si el RUT tiene dígito verificador válido. @param {unknown} rut */
+const validRutKey = (rut) => (isValidRut(rut) ? rutKey(rut) : '');
+/** @param {Record<string, unknown> | undefined} f */
+const hasPatientName = (f) => Boolean(normalizeText(personName(f || {}, 'paciente_')));
 
 /**
- * Id del paciente a partir de sus datos: por RUT si lo hay; si no, por nombre.
- * Devuelve null si no hay con qué identificarlo.
- * @param {Record<string, unknown>} f datos con paciente_rut / paciente_nombre
+ * Genera un id aleatorio para una ficha sin RUT (nunca derivado del nombre,
+ * para evitar que dos homónimos sin RUT compartan ficha).
+ * @param {(n: number) => Uint8Array} [rand]
+ * @returns {string}
+ */
+export function newPatientId(rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n))) {
+  return 'p_' + Array.from(rand(10), (b) => B32[b & 31]).join('');
+}
+
+/**
+ * Id determinista del paciente a partir de su RUT válido; null si no hay RUT válido.
+ * Sin RUT se usa un id aleatorio (`newPatientId`) para no fusionar homónimos.
+ * @param {Record<string, unknown>} f datos con paciente_rut
  * @returns {string|null}
  */
 export function patientIdFor(f = {}) {
-  const k = rutKey(f.paciente_rut);
-  if (k) return 'p_' + hashId('rut:' + k);
-  const n = normalizeText(personName(f, 'paciente_'));
-  if (n) return 'p_' + hashId('nombre:' + n);
-  return null;
+  const k = validRutKey(f.paciente_rut);
+  return k ? 'p_' + hashId('rut:' + k) : null;
 }
 
 /**
@@ -204,7 +215,7 @@ function unknownTextFields(f) {
  * @param {number} at
  */
 export function patientFromRecord(rec, at) {
-  const id = rec.pacienteId || patientIdFor(rec.f);
+  const id = rec.pacienteId || patientIdFor(rec.f) || (hasPatientName(rec.f) ? newPatientId() : null);
   if (!id) return null;
   const f = patientFields(rec.f);
   return normalizePatient({ id, created: at, updated: at, f, ft: Object.fromEntries(Object.keys(f).map((k) => ['f.' + k, at])) });
@@ -233,7 +244,7 @@ export function missingPatients(records, patients) {
   /** @type {Map<string, Paciente>} */
   const out = new Map();
   for (const r of records) {
-    const id = r.pacienteId || patientIdFor(r.f);
+    const id = r.pacienteId || patientIdFor(r.f) || (hasPatientName(r.f) ? newPatientId() : null);
     if (!id || has(id)) continue;
     const at = r.updated || r.created || 0;
     const cur = out.get(id);
@@ -364,9 +375,10 @@ export const isCanonicalPatient = (patients, p) => canonicalPatientId(patients, 
 
 /**
  * Id del paciente al que corresponden estos datos:
- * 1. si hay RUT y alguna ficha tiene ese RUT, esa ficha;
+ * 1. si hay RUT válido y alguna ficha tiene ese RUT, esa ficha;
  * 2. si la atención ya estaba vinculada a una ficha, esa (aunque ahora se le agregue el RUT);
- * 3. si no, el id derivado de los datos (ficha nueva o ya existente).
+ * 3. si hay RUT válido sin ficha previa, el id determinista del RUT;
+ * 4. si no hay RUT pero sí nombre, un id aleatorio nuevo (nunca derivado del nombre).
  * Siempre devuelve la ficha vigente (siguiendo uniones).
  * @param {Record<string, unknown>} f
  * @param {Fichas} patients
@@ -375,15 +387,16 @@ export const isCanonicalPatient = (patients, p) => canonicalPatientId(patients, 
  */
 export function resolvePatientId(f, patients, currentId) {
   const map = patientsById(patients);
-  const k = rutKey(f?.paciente_rut);
+  const k = validRutKey(f?.paciente_rut);
   if (k) {
     const derived = 'p_' + hashId('rut:' + k);
     if (map.has(derived)) return canonicalPatientId(map, derived);
-    for (const p of map.values()) if (rutKey(p.f?.paciente_rut) === k) return canonicalPatientId(map, p.id);
+    for (const p of map.values()) if (validRutKey(p.f?.paciente_rut) === k) return canonicalPatientId(map, p.id);
   }
   if (currentId) return canonicalPatientId(map, currentId);
-  const id = patientIdFor(f);
-  return id && map.has(id) ? canonicalPatientId(map, id) : id;
+  if (k) return 'p_' + hashId('rut:' + k);
+  if (hasPatientName(f)) return newPatientId();
+  return null;
 }
 
 /** @typedef {{a: Paciente, b: Paciente, motivo: 'rut' | 'nombre'}} ParDuplicado */
@@ -422,11 +435,12 @@ export function findDuplicatePairs(patients, dismissed = new Set()) {
     }
     return [...g.values()].filter((list) => list.length > 1);
   };
-  for (const list of group((p) => rutKey(p.f.paciente_rut))) {
+  for (const list of group((p) => validRutKey(p.f.paciente_rut))) {
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) add(list[i], list[j], 'rut');
   }
   /** @type {(a: Paciente, b: Paciente, k: string) => boolean} */
-  const differ = (a, b, k) => Boolean(a.f[k] && b.f[k]) && (k === 'paciente_rut' ? rutKey(a.f[k]) !== rutKey(b.f[k]) : a.f[k] !== b.f[k]);
+  const differ = (a, b, k) =>
+    Boolean(a.f[k] && b.f[k]) && (k === 'paciente_rut' ? validRutKey(a.f[k]) !== validRutKey(b.f[k]) : a.f[k] !== b.f[k]);
   for (const list of group((p) => normalizeText(p.f.paciente_nombre))) {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
@@ -449,8 +463,8 @@ export function findDuplicatePairs(patients, dismissed = new Set()) {
  */
 export function mergePatients(keep, drop, at) {
   if (keep.id === drop.id) throw new Error('Es la misma ficha');
-  const rk = rutKey(keep.f.paciente_rut);
-  const rd = rutKey(drop.f.paciente_rut);
+  const rk = validRutKey(keep.f.paciente_rut);
+  const rd = validRutKey(drop.f.paciente_rut);
   if (rk && rd && rk !== rd) throw new Error('Tienen RUT distintos: no son la misma persona');
   const k = structuredClone(keep);
   k.ft ||= {};

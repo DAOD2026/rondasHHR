@@ -9,7 +9,12 @@
  *    fusiona, y la app pide actualizarse (recargar).
  */
 import { SCHEMA_VERSION } from '../config/catalogs.js';
-import { patientIdFor } from './patient.js';
+import { patientIdFor, newPatientId } from './patient.js';
+import { personName } from './names.js';
+import { normalizeText } from './format.js';
+
+/** Id inicial para migrar registros sin pacienteId (determinista por RUT válido o aleatorio si solo tiene nombre). @param {Record<string, unknown>} f */
+const migratedPatientId = (f) => patientIdFor(f) || (normalizeText(personName(f, 'paciente_')) ? newPatientId() : null);
 
 /**
  * Registro tal como se guardó en alguna versión del esquema (sin validar).
@@ -47,13 +52,13 @@ export const STEPS = {
   2: (r) => ({ ...r, v: 3, especialidad: r.especialidad || 'oftalmologia' }),
   // v3 -> v4: el paciente pasa a ser una unidad; cada atención apunta a su ficha.
   3: (r) => {
-    const pacienteId = r.pacienteId || patientIdFor(/** @type {Record<string, unknown>} */ (r.f) || {});
+    const pacienteId = r.pacienteId || migratedPatientId(/** @type {Record<string, unknown>} */ (r.f) || {});
     return pacienteId ? { ...r, v: 4, pacienteId } : { ...r, v: 4 };
   },
   // v4 -> v5: nombres separados, opcionales. No se adivinan los apellidos ni se cambia pacienteId.
   4: (r) => {
-    // Una ficha antigua sin vínculo explícito conserva la llave basada en su nombre anterior.
-    const pacienteId = r.pacienteId || patientIdFor(/** @type {Record<string, unknown>} */ (r.f) || {});
+    // Una ficha antigua sin vínculo explícito obtiene un id (por RUT o aleatorio, sin derivar del nombre).
+    const pacienteId = r.pacienteId || migratedPatientId(/** @type {Record<string, unknown>} */ (r.f) || {});
     return pacienteId ? { ...r, v: 5, pacienteId } : { ...r, v: 5 };
   },
   // v5 -> v6: borradores de formularios en f.form_<tipo>_<campo>, con sus sellos ft.

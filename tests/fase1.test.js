@@ -475,7 +475,9 @@ describe('M-09: expediente íntegro del paciente y vencimiento de cuentas de ron
     const team = await deriveTeamKeys('ClaveEquipo#RapaNui2026');
     const srv = createAccounts({
       store: blobStore,
-      secret: tokenHash(team.token),
+      secret: '11'.repeat(32),
+      teamSecret: tokenHash(team.token),
+      totpSecret: '22'.repeat(32),
       now: () => now,
     });
     const fetchFn = (url, init) => srv.handler(new Request('https://hhr.test' + url, init));

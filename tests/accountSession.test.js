@@ -22,8 +22,15 @@ async function world() {
   const keys = await deriveTeamKeys(PASS);
   const clock = { t: Date.UTC(2026, 10, 15, 12) };
   const blobs = memoryBlobStore();
-  const accounts = createAccounts({ store: blobs, secret: tokenHash(keys.token), now: () => clock.t });
-  const sync = createSyncHandler({ store: blobs, tokenHash: tokenHash(keys.token), accounts, now: () => clock.t, authLimit: false });
+  const teamSecret = tokenHash(keys.token);
+  const accounts = createAccounts({
+    store: blobs,
+    secret: '11'.repeat(32),
+    teamSecret,
+    totpSecret: '22'.repeat(32),
+    now: () => clock.t,
+  });
+  const sync = createSyncHandler({ store: blobs, tokenHash: teamSecret, accounts, now: () => clock.t, authLimit: false });
   const pc = () => {
     const net = { online: true, down: 0, calls: [] };
     const fetchFn = async (url, init) => {

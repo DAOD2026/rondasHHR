@@ -148,7 +148,7 @@ describe('M-14: Puente de infraestructura 2027 (BlobStore portable, HTTP/REST y 
 
       const { accounts, sync } = createOnPremHandlers({
         store: fsStore,
-        env: { SYNC_TOKEN_SHA256: 'a'.repeat(64) },
+        env: { SYNC_TOKEN_SHA256: 'a'.repeat(64), ACCOUNTS_SERVER_SECRET: 'b'.repeat(64), TOTP_ENC_KEY: 'c'.repeat(64) },
       });
       const rEst = await accounts(new Request('http://127.0.0.1:8080/api/cuentas/estado'));
       assert.equal(rEst.status, 200);

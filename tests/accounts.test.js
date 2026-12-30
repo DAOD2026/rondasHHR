@@ -95,12 +95,14 @@ describe('reglas de cuentas', () => {
 /** Servidor de pruebas: sincronización y cuentas sobre el mismo almacén, con reloj controlable. */
 async function setup() {
   const keys = await deriveTeamKeys(PASS);
-  const secret = tokenHash(keys.token);
+  const teamSecret = tokenHash(keys.token);
+  const secret = '11'.repeat(32);
+  const totpSecret = '22'.repeat(32);
   const store = memoryBlobStore();
   const clock = { t: Date.UTC(2026, 10, 15, 12) };
   const now = () => clock.t;
-  const accounts = createAccounts({ store, secret, now });
-  const sync = createSyncHandler({ store, tokenHash: secret, accounts, now, authLimit: false });
+  const accounts = createAccounts({ store, secret, teamSecret, totpSecret, now });
+  const sync = createSyncHandler({ store, tokenHash: teamSecret, accounts, now, authLimit: false });
   const call = async (path, { method = 'POST', body, token } = {}) => {
     const handler = path.startsWith('sync/') ? sync : accounts.handler;
     const res = await handler(
@@ -448,7 +450,13 @@ describe('servidor de cuentas', () => {
 
 test('recuperar un administrador con la contraseña del equipo (script de operación)', async () => {
   const env = await activated();
-  const accounts = createAccounts({ store: env.store, secret: tokenHash(env.keys.token), now: () => env.clock.t });
+  const accounts = createAccounts({
+    store: env.store,
+    secret: env.secret,
+    teamSecret: tokenHash(env.keys.token),
+    totpSecret: '22'.repeat(32),
+    now: () => env.clock.t,
+  });
   const creds = (password) => (uid, complemento) =>
     credentialsFor({ password, teamKeyB64: env.keys.encKey, uid, complemento, iterations: ITER });
   // La cuenta existente vuelve a una clave temporal aleatoria, sin 2FA y como administradora activa.
@@ -563,11 +571,22 @@ describe('servidor de cuentas: rutas, cuerpo y configuración', () => {
     assert.equal(get.headers.get('x-content-type-options'), 'nosniff');
   });
 
-  test('sin el secreto del servidor (o con uno mal formado) las cuentas no están disponibles: 503', async () => {
-    for (const secret of [undefined, 'abc', 'AB'.repeat(32)]) {
-      const accounts = createAccounts({ store: memoryBlobStore(), secret });
+  test('sin secretos dedicados del servidor (o si coinciden entre sí o con SYNC_TOKEN_SHA256) responde 503', async () => {
+    const team = '33'.repeat(32);
+    const cases = [
+      { secret: undefined, teamSecret: team, totpSecret: '22'.repeat(32) },
+      { secret: 'abc', teamSecret: team, totpSecret: '22'.repeat(32) },
+      { secret: 'AB'.repeat(32), teamSecret: team, totpSecret: '22'.repeat(32) },
+      { secret: '11'.repeat(32), teamSecret: team, totpSecret: undefined },
+      { secret: team, teamSecret: team, totpSecret: '22'.repeat(32) },
+      { secret: '11'.repeat(32), teamSecret: team, totpSecret: team },
+      { secret: '11'.repeat(32), teamSecret: team, totpSecret: '11'.repeat(32) },
+    ];
+    for (const cfg of cases) {
+      const accounts = createAccounts({ store: memoryBlobStore(), ...cfg });
+      assert.equal(accounts.ready, false);
       const res = await accounts.handler(new Request('https://x/api/cuentas/estado'));
-      assert.equal(res.status, 503, String(secret));
+      assert.equal(res.status, 503, JSON.stringify(cfg));
       assert.equal((await res.json()).code, 'no_configurado');
       // La sincronización usa authenticate directamente: también se niega.
       const a = await accounts.authenticate(new Request('https://x/api/sync/list', { headers: { authorization: 'Bearer s1.x.y' } }));
@@ -575,6 +594,13 @@ describe('servidor de cuentas: rutas, cuerpo y configuración', () => {
       assert.equal(a.response.status, 503);
       await assert.rejects(accounts.recoverAdmin({ rut: ADMIN_RUT, credentials: async () => ({}) }), /secreto/);
     }
+    // Con cuentas activadas en el almacén pero sin secretos en el servidor, /api/sync también responde 503.
+    const env = await activated();
+    const brokenAccounts = createAccounts({ store: env.store, secret: undefined, teamSecret: tokenHash(env.keys.token) });
+    const syncBroken = createSyncHandler({ store: env.store, tokenHash: tokenHash(env.keys.token), accounts: brokenAccounts });
+    const sres = await syncBroken(new Request('https://x/api/sync/list?esp=oftalmologia'));
+    assert.equal(sres.status, 503);
+    assert.equal((await sres.json()).code, 'no_configurado');
   });
 
   test('cuerpo JSON ilegible o que no es un objeto → 400 antes de llegar a la acción; vacío equivale a {}', async () => {
@@ -605,7 +631,13 @@ describe('servidor de cuentas: rutas, cuerpo y configuración', () => {
       throw new Error('detalle interno del almacén');
     };
     const logs = [];
-    const accounts = createAccounts({ store, secret: 'ab'.repeat(32), log: (e) => logs.push(e) });
+    const accounts = createAccounts({
+      store,
+      secret: 'ab'.repeat(32),
+      teamSecret: 'cd'.repeat(32),
+      totpSecret: 'ef'.repeat(32),
+      log: (e) => logs.push(e),
+    });
     const res = await accounts.handler(new Request('https://x/api/cuentas/estado'));
     assert.equal(res.status, 500);
     const body = await res.json();
@@ -977,11 +1009,23 @@ describe('servidor de cuentas: validación de las acciones', () => {
 
 test('recuperar un administrador: valida RUT, activación y credenciales antes de tocar nada', async () => {
   const pre = await setup();
-  const fresh = createAccounts({ store: pre.store, secret: pre.secret, now: () => pre.clock.t });
+  const fresh = createAccounts({
+    store: pre.store,
+    secret: pre.secret,
+    teamSecret: tokenHash(pre.keys.token),
+    totpSecret: '22'.repeat(32),
+    now: () => pre.clock.t,
+  });
   await assert.rejects(fresh.recoverAdmin({ rut: ADMIN_RUT, credentials: async () => ({}) }), /no están activadas/);
 
   const env = await activated();
-  const accounts = createAccounts({ store: env.store, secret: env.secret, now: () => env.clock.t });
+  const accounts = createAccounts({
+    store: env.store,
+    secret: env.secret,
+    teamSecret: tokenHash(env.keys.token),
+    totpSecret: '22'.repeat(32),
+    now: () => env.clock.t,
+  });
   await assert.rejects(accounts.recoverAdmin({ rut: '31.234.565-1', credentials: async () => ({}) }), /RUT inválido/);
   await assert.rejects(accounts.recoverAdmin({ rut: ADMIN_RUT, credentials: async () => ({ sal: 'x' }) }), /Credenciales/);
   assert.equal((await env.login(ADMIN_RUT, 'Ojo2026')).status, 200, 'la cuenta no cambió');

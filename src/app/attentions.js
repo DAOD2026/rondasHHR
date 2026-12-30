@@ -7,7 +7,7 @@
 import { blankRecord, normalizeRecord, newRecordId, applyBirthDate, isSavedRecord, isVoidedRecord } from '../core/record.js';
 import { mergeRecords, sameContent, stampChanges, ensureFt } from '../core/merge.js';
 import { resolvePatientId, patientFields, PATIENT_FIELDS, isDeletedPatient, DELETED_FIELD, renormalizePatient } from '../core/patient.js';
-import { rutKey } from '../core/format.js';
+import { rutKey, isValidRut } from '../core/format.js';
 
 /** @typedef {import('../domain').AtencionGuardada} AtencionGuardada */
 
@@ -165,9 +165,14 @@ export function patientUpdateFromRecord(rec, current, now) {
  * @param {string} exceptId
  */
 export function rutOwner(patients, rut, exceptId) {
-  const k = rutKey(rut);
+  const k = isValidRut(rut) ? rutKey(rut) : '';
   if (!k) return null;
-  return patients.find((p) => p.id !== exceptId && !isDeletedPatient(p) && !p.f?.fusionado_en && rutKey(p.f?.paciente_rut) === k) || null;
+  return (
+    patients.find(
+      (p) =>
+        p.id !== exceptId && !isDeletedPatient(p) && !p.f?.fusionado_en && isValidRut(p.f?.paciente_rut) && rutKey(p.f?.paciente_rut) === k,
+    ) || null
+  );
 }
 
 /** Valor de un campo editado, sin espacios en los extremos ('' si no hay). @param {unknown} v */
