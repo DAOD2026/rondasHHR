@@ -232,7 +232,7 @@ export function createAccountSession({
         ...nameParts(u),
         rol: u.rol,
         admin: u.admin,
-        ...(totpSecreto ? { totpSecreto } : {}),
+        ...(totpSecreto ? { totpSecreto } : { totpOpcional: true }),
         ...(u.confidencialidadVersion ? { confidencialidadVersion: u.confidencialidadVersion } : {}),
       },
     });
@@ -435,6 +435,31 @@ export function createAccountSession({
     return { status: 'offline', nombre: local.nombre };
   }
 
+  /** Entrada sin conexión para cuentas v2 en servidores con 2FA opcional. @param {string} uid @param {SecretosDerivados} sec @param {Record<string, unknown>} data @returns {Promise<ResultadoIngreso>} */
+  async function offlineLoginOptional2fa(uid, sec, data) {
+    if (vault?.state === 'locked') {
+      const r = await vault.unlockOffline({ uid, local: sec.local });
+      if (r === 'missing') throw new Error('Sin conexión. Este PC aún no tiene tu llave: entra una vez con conexión.');
+      if (r === 'wrong') throw new Error('RUT o clave incorrectos.');
+    }
+    const nombre = String(data.nombre || '');
+    st.user = {
+      id: uid,
+      rut: String(data.rut || ''),
+      nombre,
+      ...nameParts(data),
+      rol: String(data.rol || ''),
+      admin: data.admin === true,
+      offline: true,
+      ...(typeof data.confidencialidadVersion === 'string' ? { confidencialidadVersion: data.confidencialidadVersion } : {}),
+    };
+    st.acceso = sec.acceso;
+    st.token = null;
+    complete();
+    event('sesion.inicio_local');
+    return { status: 'offline', nombre };
+  }
+
   /** @param {string} rut @param {string} password @returns {Promise<ResultadoIngreso>} */
   async function offlineLogin(rut, password) {
     const local = localByRut(rut);
@@ -448,6 +473,7 @@ export function createAccountSession({
       throw new Error('RUT o clave incorrectos.');
     }
     if (!data.totpSecreto) {
+      if (data.totpOpcional === true) return offlineLoginOptional2fa(local.uid, sec, data);
       throw new Error('Sin conexión. Activa Google Authenticator con conexión para poder entrar sin internet.');
     }
     st.pendingOffline = { uid: local.uid, local: sec.local, acceso: sec.acceso, data };
@@ -585,7 +611,14 @@ export function createAccountSession({
       sal: c.sal,
       iter: c.iter,
       local: c.local,
-      data: { rut: u.rut, nombre: u.nombre, ...nameParts(u), rol: u.rol, admin: u.admin, ...(secret ? { totpSecreto: secret } : {}) },
+      data: {
+        rut: u.rut,
+        nombre: u.nombre,
+        ...nameParts(u),
+        rol: u.rol,
+        admin: u.admin,
+        ...(secret ? { totpSecreto: secret } : { totpOpcional: true }),
+      },
     });
     if (vault) await vault.rewrap({ uid: u.id, local: c.local });
     complete();

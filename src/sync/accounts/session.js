@@ -16,10 +16,11 @@ import { safeEqual } from './secrets.js';
  * @param {{
  *   db: ReturnType<typeof import('./store.js').createAccountStore>,
  *   keys: ReturnType<typeof import('./secrets.js').createSecrets>,
+ *   needs2fa?: (u: Cuenta) => boolean,
  *   now: () => number,
  * }} deps
  */
-export function createSessionActions({ db, keys, now }) {
+export function createSessionActions({ db, keys, needs2fa = (u) => !u.totp, now }) {
   /**
    * Verifica la sesión de la solicitud.
    * @param {Request} req
@@ -43,7 +44,7 @@ export function createSessionActions({ db, keys, now }) {
     }
     if (ses.fin) return { ok: false, response: expired };
     if (t - ses.ultimo > 60_000) await db.putSession(p.s, { ...ses, ultimo: t });
-    return { ok: true, user, sid: p.s, mustChange: Boolean(user.debeCambiar), mustSetup2fa: !user.totp };
+    return { ok: true, user, sid: p.s, mustChange: Boolean(user.debeCambiar), mustSetup2fa: needs2fa(user) };
   }
 
   /** @param {PeticionConSesion} p */
@@ -97,7 +98,7 @@ export function createSessionActions({ db, keys, now }) {
     await db.audit({ ev: 'sesion.clave', u: me.id, s: a.sid });
     // La sesión existe: authenticate acaba de leerla.
     const ses = /** @type {Sesion} */ (await db.getSession(a.sid));
-    const debeConfigurar2fa = !r.despues.totp;
+    const debeConfigurar2fa = needs2fa(r.despues);
     return json(200, {
       token: keys.signToken({ u: me.id, s: a.sid, e: ses.exp, c: false, m: debeConfigurar2fa }),
       exp: ses.exp,

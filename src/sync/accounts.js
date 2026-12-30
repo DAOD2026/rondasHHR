@@ -93,29 +93,60 @@ function accessDenied(acceso, a) {
   return null;
 }
 
+/** @typedef {'all' | 'admin' | 'off'} Politica2FA */
+
 /**
- * @param {{store: BlobStore, secret: string | undefined, teamSecret?: string, totpSecret?: string, now?: () => number,
+ * Normaliza la política de 2FA (`REQUIRE_2FA`): `'all'` (obligatorio para todos),
+ * `'admin'` (solo administradores) u `'off'` (opcional; si el usuario activa TOTP, se verifica igual).
+ * @param {unknown} v
+ * @returns {Politica2FA}
+ */
+function parseRequire2fa(v) {
+  if (v === false) return 'off';
+  const s = String(v ?? 'all')
+    .trim()
+    .toLowerCase();
+  if (s === 'off' || s === 'none' || s === '0' || s === 'false') return 'off';
+  if (s === 'admin') return 'admin';
+  return 'all';
+}
+
+/**
+ * ¿Debe esta cuenta configurar 2FA antes de usar la app?
+ * Si ya tiene TOTP configurado devuelve false (en ese caso siempre se verifica al entrar).
+ * @param {{totp?: unknown, admin?: boolean}} u
+ * @param {Politica2FA} policy
+ */
+const needs2faFor = (u, policy) => !u.totp && (policy === 'all' || (policy === 'admin' && Boolean(u.admin)));
+
+/**
+ * @param {{store: BlobStore, secret: string | undefined, teamSecret?: string, totpSecret?: string,
+ *   require2fa?: Politica2FA | string | boolean, now?: () => number,
  *   rand?: (n: number) => Uint8Array, log?: (entry: Record<string, unknown>) => void}} deps
- *   `secret`: ACCOUNTS_SERVER_SECRET (o SYNC_TOKEN_SHA256). `teamSecret`: SYNC_TOKEN_SHA256 (solo activación).
+ *   `secret`: ACCOUNTS_SERVER_SECRET. `teamSecret`: SYNC_TOKEN_SHA256 (solo activación).
  *   `totpSecret`: TOTP_ENC_KEY (cifrado independiente de secretos TOTP en almacén).
+ *   `require2fa`: `'all'` (por defecto) | `'admin'` | `'off'` (2FA opcional).
  */
 export function createAccounts({
   store,
   secret,
   teamSecret,
   totpSecret,
+  require2fa = 'all',
   now = Date.now,
   rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
   log = () => {},
 }) {
+  const policy2fa = parseRequire2fa(require2fa);
+  const needs2fa = (/** @type {{totp?: unknown, admin?: boolean}} */ u) => needs2faFor(u, policy2fa);
   const randId = (n = 12) => Array.from(rand(n), (b) => (b % 36).toString(36)).join('');
   const keys = createSecrets({ secret, teamSecret, totpSecret });
   const db = createAccountStore({ store, now, randId, rutHashOf: keys.rutHashOf });
   // Intentos anotados uno por uno (attempts.js): muchos a la vez no se pierden.
   const attempts = createAttempts(store, '_limites/cuentas/');
   const totp = createTotpActions({ db, keys, rand, randId });
-  const login = createLogin({ db, keys, attempts, verifyFactor: totp.verifyFactor, now, randId });
-  const session = createSessionActions({ db, keys, now });
+  const login = createLogin({ db, keys, attempts, verifyFactor: totp.verifyFactor, needs2fa, now, randId });
+  const session = createSessionActions({ db, keys, needs2fa, now });
   const admin = createAdmin({ db, keys, attempts, now, rand });
 
   /**
@@ -183,6 +214,7 @@ export function createAccounts({
   return {
     ready: keys.ready,
     configError: keys.error,
+    require2fa: policy2fa,
     /** ¿Están activadas las cuentas? (desde ese momento la sincronización exige sesión) */
     active: db.isActive,
     authenticate: session.authenticate,

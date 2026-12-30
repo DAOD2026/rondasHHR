@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { createBlobStore, createHttpBlobStore, verifyBlobStoreConformance } from '../src/sync/blobStore.js';
 import { memoryBlobStore } from '../src/sync/server.js';
 import { createFsBlobStore } from '../scripts/fs-blob-store.mjs';
-import { createOnPremHandlers, openOnPremStore } from '../scripts/server-onprem.mjs';
+import { createOnPremHandlers, openOnPremStore, readDistCsp, staticHeadersFor } from '../scripts/server-onprem.mjs';
+import { runOnPremBackup } from '../scripts/backup-onprem.mjs';
 import { DIAGNOSTICOS as OFT_DX, DEFAULT_PROCS as OFT_PROCS } from '../src/specialties/oftalmologia/config.js';
 import { DIAGNOSTICOS as ORL_DX } from '../src/specialties/orl/config.js';
 import { codedDiagnoses, buildFhirBundle, buildPatientFhirCollection, fhirFileName } from '../src/core/fhir.js';
@@ -146,7 +147,7 @@ describe('M-14: Puente de infraestructura 2027 (BlobStore portable, HTTP/REST y 
       const openedHttp = openOnPremStore({ BLOB_STORE_URL: 'https://ssmo.local/store' });
       assert.ok(openedHttp);
 
-      const { accounts, sync } = createOnPremHandlers({
+      const { accounts, sync, health } = createOnPremHandlers({
         store: fsStore,
         env: { SYNC_TOKEN_SHA256: 'a'.repeat(64), ACCOUNTS_SERVER_SECRET: 'b'.repeat(64), TOTP_ENC_KEY: 'c'.repeat(64) },
       });
@@ -155,6 +156,29 @@ describe('M-14: Puente de infraestructura 2027 (BlobStore portable, HTTP/REST y 
       assert.deepEqual(await rEst.json(), { activas: false });
       const rSync = await sync(new Request('http://127.0.0.1:8080/api/sync/list?esp=oftalmologia'));
       assert.equal(rSync.status, 401);
+      const rHealth = await health();
+      assert.equal(rHealth.status, 200);
+      const hBody = await rHealth.json();
+      assert.equal(hBody.ok, true);
+      assert.equal(hBody.require2fa, 'off');
+      assert.equal(hBody.cuentasConfiguradas, true);
+
+      // Cabeceras de seguridad y respaldo local en disco (backup-onprem).
+      const csp = await readDistCsp();
+      assert.match(csp, /default-src 'none'/);
+      const hIdx = staticHeadersFor('index.html', csp);
+      assert.equal(hIdx['x-frame-options'], 'DENY');
+      assert.equal(hIdx['cache-control'], 'no-cache');
+      assert.equal(hIdx['content-security-policy'], csp);
+
+      const bkpDir = await mkdtemp(join(tmpdir(), 'hhr-ssmo-bkp-'));
+      try {
+        await assert.rejects(() => runOnPremBackup({ dataDir: dir, backupDir: dir }), /distinto/);
+        const bkp = await runOnPremBackup({ dataDir: dir, backupDir: bkpDir, namespace: 'hhr' });
+        assert.equal(bkp.ok, true);
+      } finally {
+        await rm(bkpDir, { recursive: true, force: true });
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

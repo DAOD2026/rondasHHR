@@ -13,8 +13,9 @@
  *
  * Secretos de servidor (idénticos a producción en Netlify):
  *   SYNC_TOKEN_SHA256       huella SHA-256 de la contraseña del equipo
- *   ACCOUNTS_SERVER_SECRET  (recomendado) secreto dedicado de cuentas/sesiones
- *   TOTP_ENC_KEY            (recomendado) secreto dedicado para cifrado TOTP
+ *   ACCOUNTS_SERVER_SECRET  obligatorio para cuentas: 64 hex aleatorios (distinto de SYNC_TOKEN_SHA256)
+ *   TOTP_ENC_KEY            obligatorio para cuentas: 64 hex aleatorios (distinto de los anteriores)
+ *   REQUIRE_2FA             política 2FA: `off` (por defecto en servidor local: opcional), `admin` o `all`
  *   PORT                    puerto TCP (por defecto 8080)
  *   HOST                    interfaz de escucha (por defecto 127.0.0.1)
  */
@@ -22,6 +23,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pkg from '../package.json' with { type: 'json' };
 import { createSyncHandler } from '../src/sync/server.js';
 import { createAccounts } from '../src/sync/accounts.js';
 import { createBlobStore, createHttpBlobStore, verifyBlobStoreConformance } from '../src/sync/blobStore.js';
@@ -38,6 +40,37 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
 };
+
+/** Cabeceras de seguridad equivalentes a netlify.toml (HSTS lo aplica el proxy TLS institucional). */
+const BASE_SECURITY_HEADERS = Object.freeze({
+  'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+});
+
+/** Lee la Content-Security-Policy generada por el build en `dist/_headers` (si existe). @param {string} [distDir] */
+export async function readDistCsp(distDir = DIST) {
+  try {
+    const raw = await readFile(join(distDir, '_headers'), 'utf8');
+    const m = /^\s*Content-Security-Policy:\s*(.+)$/m.exec(raw);
+    return m ? m[1].trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Cabeceras HTTP para un archivo estático de `dist/`. @param {string} rel @param {string} [csp] */
+export function staticHeadersFor(rel, csp = '') {
+  /** @type {Record<string, string>} */
+  const headers = {
+    ...BASE_SECURITY_HEADERS,
+    'content-type': MIME[extname(rel)] || 'application/octet-stream',
+  };
+  if (csp) headers['content-security-policy'] = csp;
+  if (rel === 'index.html' || rel === 'sw.js') headers['cache-control'] = 'no-cache';
+  return headers;
+}
 
 /** @param {string | undefined} v */
 const hex = (v) => (v || '').trim().toLowerCase();
@@ -69,6 +102,8 @@ export function createOnPremHandlers({ store, env = process.env }) {
     secret: hex(env.ACCOUNTS_SERVER_SECRET),
     teamSecret: hex(env.SYNC_TOKEN_SHA256),
     totpSecret: hex(env.TOTP_ENC_KEY),
+    // En servidor local del hospital el 2FA es opcional por defecto (configurable: off | admin | all).
+    require2fa: env.REQUIRE_2FA ?? 'off',
     log: (entry) => console.log(JSON.stringify({ fn: 'cuentas', ...entry })),
   });
   const sync = createSyncHandler({
@@ -77,7 +112,22 @@ export function createOnPremHandlers({ store, env = process.env }) {
     accounts,
     log: (entry) => console.log(JSON.stringify({ fn: 'sync', ...entry })),
   });
-  return { sync, accounts: accounts.handler };
+  /** Endpoint `/health` para monitoreo de TI (sin PII ni secretos). */
+  const health = async () => {
+    const activas = await accounts.active().catch(() => false);
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        service: 'rondas-hhr',
+        version: pkg.version,
+        cuentasActivas: activas,
+        cuentasConfiguradas: accounts.ready,
+        require2fa: accounts.require2fa,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } },
+    );
+  };
+  return { sync, accounts: accounts.handler, health };
 }
 
 /** Lee el cuerpo de una solicitud HTTP Node. @param {import('node:http').IncomingMessage} req */
@@ -88,16 +138,16 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
-/** Sirve un archivo estático de `dist/`. @param {string} urlPath @param {import('node:http').ServerResponse} res */
-async function serveStatic(urlPath, res) {
+/** Sirve un archivo estático de `dist/`. @param {string} urlPath @param {import('node:http').ServerResponse} res @param {string} csp */
+async function serveStatic(urlPath, res, csp) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-  if (rel.includes('..')) {
+  if (rel.includes('..') || rel.startsWith('_')) {
     res.writeHead(403).end();
     return;
   }
   try {
     const data = await readFile(join(DIST, rel));
-    res.writeHead(200, { 'content-type': MIME[extname(rel)] || 'application/octet-stream' });
+    res.writeHead(200, staticHeadersFor(rel, csp));
     res.end(data);
   } catch {
     res.writeHead(404).end('No encontrado');
@@ -112,11 +162,18 @@ async function main() {
     console.log(JSON.stringify(r, null, 2));
     process.exit(r.ok ? 0 : 1);
   }
-  const { sync, accounts } = createOnPremHandlers({ store });
+  const csp = await readDistCsp();
+  const { sync, accounts, health } = createOnPremHandlers({ store });
   const port = Number(process.env.PORT || 8080);
   const host = process.env.HOST || '127.0.0.1';
   const srv = createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname === '/health' && req.method === 'GET') {
+      const webRes = await health();
+      res.writeHead(webRes.status, Object.fromEntries(webRes.headers.entries()));
+      res.end(Buffer.from(await webRes.arrayBuffer()));
+      return;
+    }
     if (url.pathname.startsWith('/api/sync/') || url.pathname.startsWith('/api/cuentas/')) {
       const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
       const webReq = new Request(url, {
@@ -129,7 +186,7 @@ async function main() {
       res.end(Buffer.from(await webRes.arrayBuffer()));
       return;
     }
-    await serveStatic(url.pathname, res);
+    await serveStatic(url.pathname, res, csp);
   });
   srv.listen(port, host, () => console.log(`Servidor portable SSMO escuchando en http://${host}:${port}`));
 }
