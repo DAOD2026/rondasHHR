@@ -510,6 +510,73 @@ test('bootstrapAdmin crea el primer administrador y activa cuentas directamente 
   await assert.rejects(bad.bootstrapAdmin({ rut: ADMIN_RUT, credentials: creds, perfil }), /secreto/);
 });
 
+test('primer inicio web (preparar_inicial + inicializar): crea primer admin una sola vez y luego responde 409', async () => {
+  const store = memoryBlobStore();
+  const teamEncKey = Buffer.alloc(32, 11).toString('base64');
+  // Sin TEAM_ENC_KEY no se habilita el primer inicio web.
+  const plain = createAccounts({
+    store: memoryBlobStore(),
+    secret: '11'.repeat(32),
+    teamSecret: '22'.repeat(32),
+    totpSecret: '33'.repeat(32),
+  });
+  const callPlain = async (path, body) => {
+    const r = await plain.handler(
+      new Request(`https://hhr.local/api/cuentas/${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+    return { status: r.status, body: await r.json() };
+  };
+  assert.deepEqual((await callPlain('estado')).body, { activas: false });
+  assert.equal((await callPlain('preparar_inicial', { id: 'u_1234567890ab' })).status, 404);
+  assert.equal((await callPlain('inicializar', { usuario: {} })).status, 404);
+
+  const accounts = createAccounts({
+    store,
+    secret: '11'.repeat(32),
+    teamSecret: '22'.repeat(32),
+    totpSecret: '33'.repeat(32),
+    teamEncKey,
+    require2fa: 'off',
+  });
+  const call = async (path, body) => {
+    const r = await accounts.handler(
+      new Request(`https://hhr.local/api/cuentas/${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+    return { status: r.status, body: await r.json() };
+  };
+  assert.deepEqual((await call('estado')).body, { activas: false, primerInicio: true });
+  assert.equal((await call('preparar_inicial', { id: 'malo' })).status, 400);
+  const uid = newUserId();
+  const prep = await call('preparar_inicial', { id: uid });
+  assert.equal(prep.status, 200);
+  assert.equal(prep.body.teamEncKey, teamEncKey);
+  assert.equal((await call('inicializar', { usuario: { id: uid } })).status, 400);
+
+  const c = await credentialsFor({
+    password: 'Oftalmo#2026',
+    teamKeyB64: teamEncKey,
+    uid,
+    complemento: prep.body.complemento,
+    iterations: ITER,
+  });
+  const perfil = await encryptProfile(await importEncKey(teamEncKey), uid, { nombre: 'Dra. Inicial', rut: ADMIN_RUT, rol: 'medico' });
+  const ok = await call('inicializar', { usuario: { id: uid, rut: ADMIN_RUT, rol: 'medico', perfil, ...c } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual((await call('estado')).body, { activas: true });
+  // Una vez activo, preparar_inicial e inicializar quedan bloqueados permanentemente.
+  const uid2 = newUserId();
+  assert.equal((await call('preparar_inicial', { id: uid2 })).status, 409);
+  assert.equal((await call('inicializar', { usuario: { id: uid2, rut: '11.111.111-1', rol: 'medico', perfil, ...c } })).status, 409);
+});
+
 test('registro de accesos: el rango es de hora local (de tarde en Rapa Nui ya es otro día UTC)', async () => {
   const env = await activated();
   // 19:30 en Rapa Nui (UTC-5) = 00:30 del día siguiente en UTC.

@@ -24,10 +24,20 @@ const accountsSecret = (process.env.ACCOUNTS_SERVER_SECRET || '').toLowerCase();
 const totpSecret = (process.env.TOTP_ENC_KEY || '').toLowerCase();
 const TEST_TEAM_KEY = Buffer.alloc(32, 9).toString('base64');
 
-/** Sincronización y cuentas sobre el mismo almacén en memoria. @param {'off' | 'admin' | 'all'} [require2fa] */
-const makeHandlers = (require2fa = /** @type {'off' | 'admin' | 'all'} */ (process.env.REQUIRE_2FA || 'all')) => {
+/** Sincronización y cuentas sobre el mismo almacén en memoria. @param {{require2fa?: 'off' | 'admin' | 'all', firstRun?: boolean}} [o] */
+const makeHandlers = ({
+  require2fa = /** @type {'off' | 'admin' | 'all'} */ (process.env.REQUIRE_2FA || 'all'),
+  firstRun = false,
+} = {}) => {
   const store = memoryBlobStore();
-  const accounts = createAccounts({ store, secret: accountsSecret, teamSecret: secret, totpSecret, require2fa });
+  const accounts = createAccounts({
+    store,
+    secret: accountsSecret,
+    teamSecret: secret,
+    totpSecret,
+    teamEncKey: firstRun ? TEST_TEAM_KEY : '',
+    require2fa,
+  });
   return {
     store,
     accounts,
@@ -104,7 +114,7 @@ async function handleTestBootstrap(req, res, url) {
     await r.json().catch(() => ({}))
   );
   if (b.reset || (b.require2fa && !(await handlers.accounts.active()))) {
-    handlers = makeHandlers(b.require2fa || 'off');
+    handlers = makeHandlers({ require2fa: b.require2fa || 'off' });
     bootstrappedRuts = new Set();
   }
   const rut = accountRut(b.rut || '31.234.565-K');
@@ -134,7 +144,9 @@ async function handleTestBootstrap(req, res, url) {
 async function route(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host}`);
   if (TEST_RESET && req.method === 'POST' && url.pathname === '/__test__/reset') {
-    handlers = makeHandlers();
+    const r = await toRequest(req, url);
+    const b = /** @type {{firstRun?: boolean, require2fa?: 'off' | 'admin' | 'all'}} */ (await r.json().catch(() => ({})));
+    handlers = makeHandlers({ firstRun: Boolean(b.firstRun), ...(b.require2fa ? { require2fa: b.require2fa } : {}) });
     bootstrappedRuts = new Set();
     res.writeHead(204);
     res.end();

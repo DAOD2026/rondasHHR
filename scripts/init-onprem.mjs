@@ -24,7 +24,6 @@ import { mkdir, writeFile, chmod } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { importEncKey } from '../src/sync/crypto.js';
 import { verifyBlobStoreConformance } from '../src/sync/blobStore.js';
@@ -177,26 +176,14 @@ function argOf(args, flag, fallback) {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 }
 
-/** Pide datos faltantes del primer administrador si la terminal es interactiva. @param {string} rut @param {string} nombre */
-async function resolveAdminArgs(rut, nombre) {
-  if ((rut && nombre) || !process.stdin.isTTY) return { adminRut: rut, adminNombre: nombre };
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const adminRut = rut || (await rl.question('RUT del primer administrador (ej. 31.234.565-K): ')).trim();
-    const adminNombre = nombre || (await rl.question('Nombre completo del primer administrador: ')).trim();
-    return { adminRut, adminNombre };
-  } finally {
-    rl.close();
-  }
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const r2faRaw = argOf(args, '--require-2fa', 'off');
   const require2fa = r2faRaw === 'admin' || r2faRaw === 'all' ? r2faRaw : 'off';
-  const { adminRut, adminNombre } = await resolveAdminArgs(argOf(args, '--admin-rut', ''), argOf(args, '--admin-nombre', ''));
-  if (!adminRut || !adminNombre) {
-    console.error('Indica --admin-rut <RUT> y --admin-nombre "<Nombre completo>" para crear el primer administrador.');
+  const adminRut = argOf(args, '--admin-rut', '');
+  const adminNombre = argOf(args, '--admin-nombre', '');
+  if (Boolean(adminRut) !== Boolean(adminNombre)) {
+    console.error('Si pre-creas el administrador por consola, indica ambos: --admin-rut y --admin-nombre.');
     process.exit(1);
   }
   const res = await initOnPrem({
@@ -219,6 +206,8 @@ async function main() {
   if (res.admin) {
     console.log(`  Administrador: ${res.admin.rut} (${res.admin.nombre})`);
     console.log(`  Clave inicial: ${res.admin.claveInicial} (RUT sin dígito verificador; vence en ${INITIAL_PASSWORD_HOURS} h)`);
+  } else {
+    console.log('  Primer admin : se creará en el navegador al abrir la app por primera vez.');
   }
   console.log('');
   console.log('Siguiente paso:');

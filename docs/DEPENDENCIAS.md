@@ -102,7 +102,7 @@ Para cada módulo: cuántos módulos usa (→) y cuántos lo usan (←).
 
 ### sync/ (20)
 
-`sync/accountCrypto.js` →4 ←3 · `sync/accounts.js` →9 ←0 · `sync/accounts/admin.js` →5 ←1 · `sync/accounts/http.js` →1 ←5 · `sync/accounts/login.js` →7 ←1 · `sync/accounts/secrets.js` →4 ←5 · `sync/accounts/session.js` →3 ←1 · `sync/accounts/store.js` →1 ←3 · `sync/accounts/totp.js` →5 ←1 · `sync/accounts/validate.js` →3 ←6 · `sync/accountsApi.js` →1 ←3 · `sync/accountSession.js` →7 ←1 · `sync/attachments.js` →3 ←1 · `sync/attempts.js` →1 ←3 · `sync/backup.js` →1 ←1 · `sync/blobStore.js` →0 ←0 · `sync/client.js` →3 ←4 · `sync/crypto.js` →1 ←11 · `sync/protocol.js` →1 ←4 · `sync/server.js` →7 ←0
+`sync/accountCrypto.js` →4 ←3 · `sync/accounts.js` →10 ←0 · `sync/accounts/admin.js` →5 ←1 · `sync/accounts/http.js` →1 ←5 · `sync/accounts/login.js` →7 ←1 · `sync/accounts/secrets.js` →4 ←5 · `sync/accounts/session.js` →3 ←1 · `sync/accounts/store.js` →1 ←3 · `sync/accounts/totp.js` →5 ←1 · `sync/accounts/validate.js` →3 ←6 · `sync/accountsApi.js` →1 ←3 · `sync/accountSession.js` →7 ←1 · `sync/attachments.js` →3 ←1 · `sync/attempts.js` →1 ←3 · `sync/backup.js` →1 ←1 · `sync/blobStore.js` →0 ←0 · `sync/client.js` →3 ←4 · `sync/crypto.js` →1 ←12 · `sync/protocol.js` →1 ←4 · `sync/server.js` →7 ←0
 
 ### ui/ (45)
 

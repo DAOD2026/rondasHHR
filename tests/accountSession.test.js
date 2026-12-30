@@ -731,3 +731,36 @@ test('2FA opcional (REQUIRE_2FA=off y admin): permite entrar en línea y sin con
   });
   assert.equal(adminOnly.require2fa, 'admin');
 });
+
+test('setupFirstAdmin: crea el primer administrador desde el cliente e inicia sesión directo sin clave de equipo', async () => {
+  const clock = { t: 1_700_000_000_000 };
+  const teamEncKey = Buffer.alloc(32, 13).toString('base64');
+  const srv = createAccounts({
+    store: memoryBlobStore(),
+    secret: '11'.repeat(32),
+    teamSecret: '22'.repeat(32),
+    totpSecret: '33'.repeat(32),
+    teamEncKey,
+    require2fa: 'off',
+    now: () => clock.t,
+  });
+  const store = createStore(memoryStorage(), {});
+  let tab = null;
+  const session = createAccountSession({
+    api: createAccountsApi({ fetchFn: (url, init) => srv.handler(new Request(`https://x${url}`, init)) }),
+    store,
+    session: { get: () => tab, set: (v) => (tab = v) },
+    now: () => clock.t,
+    iterations: ITER,
+  });
+  await assert.rejects(
+    session.setupFirstAdmin({ rut: '31.234.565-1', nombre: 'Dra. Web', rol: 'medico', password: 'Ojo#2026' }),
+    /RUT inválido/,
+  );
+  await assert.rejects(session.setupFirstAdmin({ rut: RUT, nombre: 'Dra. Web', rol: 'medico', password: 'debil' }), /8 caracteres/);
+  const r = await session.setupFirstAdmin({ rut: RUT, nombre: 'Dra. Web', rol: 'medico', password: 'Ojo#2026' });
+  assert.equal(r.status, 'ok');
+  assert.equal(session.user?.admin, true);
+  assert.equal(session.user?.nombre, 'Dra. Web');
+  assert.equal(store.loadSyncConfig()?.encKey, teamEncKey);
+});

@@ -64,9 +64,10 @@ function revokeReason(before, changes, t) {
  *   attempts: ReturnType<typeof import('../attempts.js').createAttempts>,
  *   now: () => number,
  *   rand: (n: number) => Uint8Array,
+ *   teamEncKey?: string,
  * }} deps
  */
-export function createAdmin({ db, keys, attempts, now, rand }) {
+export function createAdmin({ db, keys, attempts, now, rand, teamEncKey = '' }) {
   /** @param {Request} req */
   const isTeamToken = (req) => keys.isTeamToken(bearer(req));
 
@@ -132,6 +133,40 @@ export function createAdmin({ db, keys, attempts, now, rand }) {
     if (!(await db.insertAccount(acc))) return fail(409, 'rut_existe', 'Ya existe una cuenta con ese RUT.');
     // La configuración va al final: hasta aquí, un error deja las cuentas inactivas y se puede reintentar.
     await db.markActive(t);
+    await db.audit({ ev: 'cuentas.activar', obj: acc.id });
+    await db.audit({ ev: 'usuario.crear', obj: acc.id, det: { rol: acc.rol, admin: true } });
+    return json(200, { ok: true });
+  }
+
+  /**
+   * Preparación de primer inicio web (solo en servidor local con `TEAM_ENC_KEY`
+   * y antes de crear el primer administrador). Una vez activas, responde 409.
+   * @param {Peticion} p
+   */
+  async function prepararInicial({ b }) {
+    if (!teamEncKey) return fail(404, 'no_habilitado', 'Inicialización web no habilitada en este servidor.');
+    if (await db.isActive()) return fail(409, 'ya_activas', 'Las cuentas ya están activadas.');
+    if (!isUserId(b.id) || (await db.getUser(b.id))) return fail(400, 'id_invalido', 'Id de cuenta inválido');
+    return json(200, { complemento: keys.complementOf(b.id), teamEncKey });
+  }
+
+  /**
+   * Crea el primer administrador desde el navegador (solo una vez en servidor
+   * nuevo con `TEAM_ENC_KEY`). La clave elegida queda vigente de inmediato.
+   * @param {Peticion} p
+   */
+  async function inicializar({ b, t }) {
+    if (!teamEncKey) return fail(404, 'no_habilitado', 'Inicialización web no habilitada en este servidor.');
+    if (await db.isActive()) return fail(409, 'ya_activas', 'Las cuentas ya están activadas.');
+    const r = newAccountData(b.usuario);
+    if ('error' in r) return fail(400, 'datos_invalidos', r.error);
+    const acc = { ...newAccount({ ...r.alta, admin: true }, null), debeCambiar: false, tempExpira: null, claveCambiada: t };
+    await db.discardUnactivated(acc.rutHash);
+    if (!(await db.insertAccount(acc))) return fail(409, 'rut_existe', 'Ya existe una cuenta con ese RUT.');
+    if (!(await db.markActiveOnce(t))) {
+      await db.deleteAccount(acc);
+      return fail(409, 'ya_activas', 'Las cuentas ya están activadas.');
+    }
     await db.audit({ ev: 'cuentas.activar', obj: acc.id });
     await db.audit({ ev: 'usuario.crear', obj: acc.id, det: { rol: acc.rol, admin: true } });
     return json(200, { ok: true });
@@ -371,6 +406,8 @@ export function createAdmin({ db, keys, attempts, now, rand }) {
 
   return {
     activar,
+    prepararInicial,
+    inicializar,
     prepararPrimero,
     preparar,
     crear,

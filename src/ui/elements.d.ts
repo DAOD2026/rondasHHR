@@ -177,6 +177,13 @@ export interface ElementosPorId {
   '#ing_nombre': HTMLInputElement;
   '#ing_nombres': HTMLInputElement;
   '#ing_rut': HTMLInputElement;
+  '#initForm': HTMLFormElement;
+  '#initGo': HTMLButtonElement;
+  '#initNombre': HTMLInputElement;
+  '#initPass': HTMLInputElement;
+  '#initPass2': HTMLInputElement;
+  '#initRules': HTMLElement;
+  '#initRut': HTMLInputElement;
   '#interconsulta': HTMLInputElement;
   '#lockNow': HTMLButtonElement;
   '#loginDlg': HTMLDialogElement;

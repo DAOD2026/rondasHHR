@@ -44,6 +44,7 @@ import { createTotpActions } from './accounts/totp.js';
 import { createSessionActions } from './accounts/session.js';
 import { createAdmin } from './accounts/admin.js';
 import { CLIENT_EVENTS } from './accounts/validate.js';
+import { b64ToBytes } from './crypto.js';
 
 /** Eventos que puede informar la app (los demás los registra el servidor). */
 export { CLIENT_EVENTS };
@@ -121,10 +122,11 @@ const needs2faFor = (u, policy) => !u.totp && (policy === 'all' || (policy === '
 
 /**
  * @param {{store: BlobStore, secret: string | undefined, teamSecret?: string, totpSecret?: string,
- *   require2fa?: Politica2FA | string | boolean, now?: () => number,
+ *   teamEncKey?: string, require2fa?: Politica2FA | string | boolean, now?: () => number,
  *   rand?: (n: number) => Uint8Array, log?: (entry: Record<string, unknown>) => void}} deps
- *   `secret`: ACCOUNTS_SERVER_SECRET. `teamSecret`: SYNC_TOKEN_SHA256 (solo activación).
+ *   `secret`: ACCOUNTS_SERVER_SECRET. `teamSecret`: SYNC_TOKEN_SHA256.
  *   `totpSecret`: TOTP_ENC_KEY (cifrado independiente de secretos TOTP en almacén).
+ *   `teamEncKey`: TEAM_ENC_KEY (habilita creación del primer administrador desde el navegador en servidor nuevo).
  *   `require2fa`: `'all'` (por defecto) | `'admin'` | `'off'` (2FA opcional).
  */
 export function createAccounts({
@@ -132,11 +134,13 @@ export function createAccounts({
   secret,
   teamSecret,
   totpSecret,
+  teamEncKey = '',
   require2fa = 'all',
   now = Date.now,
   rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
   log = () => {},
 }) {
+  const validTeamKey = teamEncKey && b64ToBytes(teamEncKey).length === 32 ? teamEncKey : '';
   const policy2fa = parseRequire2fa(require2fa);
   const needs2fa = (/** @type {{totp?: unknown, admin?: boolean}} */ u) => needs2faFor(u, policy2fa);
   const randId = (n = 12) => Array.from(rand(n), (b) => (b % 36).toString(36)).join('');
@@ -147,7 +151,7 @@ export function createAccounts({
   const totp = createTotpActions({ db, keys, rand, randId });
   const login = createLogin({ db, keys, attempts, verifyFactor: totp.verifyFactor, needs2fa, now, randId });
   const session = createSessionActions({ db, keys, needs2fa, now });
-  const admin = createAdmin({ db, keys, attempts, now, rand });
+  const admin = createAdmin({ db, keys, attempts, now, rand, teamEncKey: validTeamKey });
 
   /**
    * Rutas: método, quién puede usarlas (ver `Acceso`) y la acción. Toda ruta
@@ -155,7 +159,16 @@ export function createAccounts({
    * @type {Record<string, Ruta>}
    */
   const ROUTES = {
-    estado: { method: 'GET', acceso: 'publica', run: async () => json(200, { activas: await db.isActive() }) },
+    estado: {
+      method: 'GET',
+      acceso: 'publica',
+      run: async () => {
+        const activas = await db.isActive();
+        return json(200, { activas, ...(validTeamKey && !activas ? { primerInicio: true } : {}) });
+      },
+    },
+    preparar_inicial: { method: 'POST', acceso: 'publica', run: admin.prepararInicial },
+    inicializar: { method: 'POST', acceso: 'publica', run: admin.inicializar },
     sal: { method: 'POST', acceso: 'publica', run: login.sal },
     entrar: { method: 'POST', acceso: 'publica', run: login.entrar },
     verificar_2fa: { method: 'POST', acceso: 'publica', run: login.verificar2fa },

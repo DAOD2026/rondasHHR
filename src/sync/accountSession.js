@@ -918,8 +918,43 @@ export function createAccountSession({
     st.pendingOffline = null;
   }
 
+  /**
+   * Crea el primer administrador directamente desde el navegador en un servidor
+   * local nuevo (sin contraseña de equipo) e inicia sesión de inmediato.
+   * @param {import('./accountCrypto.js').PerfilCuenta & {rol: string, password: string}} p
+   * @returns {Promise<ResultadoIngreso>}
+   */
+  async function setupFirstAdmin(p) {
+    const cleanRut = accountRut(p.rut);
+    if (!cleanRut) throw new Error('RUT inválido.');
+    const problem = passwordProblem(p.password, { rut: cleanRut });
+    if (problem) throw new Error(problem);
+    const uid = newUserId();
+    const { complemento, teamEncKey } = await api.prepararInicial(uid);
+    const c = await credentialsFor({ password: p.password, teamKeyB64: teamEncKey, uid, complemento, iterations });
+    const perfil = await encryptProfile(await importEncKey(teamEncKey), uid, {
+      nombre: p.nombre,
+      ...nameParts(p),
+      rut: cleanRut,
+      rol: p.rol,
+    });
+    await api.inicializar({
+      id: uid,
+      rut: cleanRut,
+      rol: p.rol,
+      perfil,
+      sal: c.sal,
+      iter: c.iter,
+      acceso: c.acceso,
+      envuelta: c.envuelta,
+    });
+    markOn();
+    return login(cleanRut, p.password);
+  }
+
   return {
     login,
+    setupFirstAdmin,
     verify2fa,
     cancelPending2fa,
     start2faSetup,
