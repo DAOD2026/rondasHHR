@@ -6,7 +6,7 @@
  * la cola del registro de accesos (con ID opaco para `ficha.ver`).
  */
 import { nameParts } from '../core/names.js';
-import { accountRut, generateTempPassword, newUserId, passwordProblem } from '../core/accounts.js';
+import { accountRut, initialPasswordForRut, newUserId, passwordProblem } from '../core/accounts.js';
 import { sha256, toHex } from '../lib/sha256.js';
 import { verifyTotp, otpauthUri } from '../lib/totp.js';
 import { importEncKey, DecryptError, isObject } from './crypto.js';
@@ -892,7 +892,7 @@ export function createAccountSession({
     if (!cfg?.token || cfg.mode === 'cuenta') throw new Error('Primero activa la sincronización con la contraseña del equipo.');
     const uid = newUserId();
     const { complemento } = await api.preparar(cfg.token, uid);
-    const tempPassword = generateTempPassword();
+    const tempPassword = initialPasswordForRut(p.rut);
     const c = await credentialsFor({ password: tempPassword, teamKeyB64: cfg.encKey, uid, complemento, iterations });
     const perfil = await encryptProfile(await importEncKey(cfg.encKey), uid, {
       nombre: p.nombre,
@@ -964,7 +964,7 @@ export function createAccountSession({
     for (const u of activeUsers) {
       if (u.id === me.id) continue;
       const { complemento } = await api.preparar(tok, u.id, true);
-      const tempPassword = generateTempPassword();
+      const tempPassword = initialPasswordForRut(u.rut);
       const c = await credentialsFor({ password: tempPassword, teamKeyB64: newTeamKeyB64, uid: u.id, complemento, iterations });
       const perfil = await encryptProfile(newKey, u.id, {
         nombre: u.nombre,

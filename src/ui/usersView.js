@@ -9,7 +9,7 @@
 import { nameParts, personName } from '../core/names.js';
 import { profileNameFields, profileNameValues } from './patientFields.js';
 import { ROLES } from '../config/catalogs.js';
-import { accountRut, generateTempPassword, newUserId, INITIAL_PASSWORD_HOURS } from '../core/accounts.js';
+import { accountRut, initialPasswordForRut, newUserId, INITIAL_PASSWORD_HOURS } from '../core/accounts.js';
 import { rolLabel } from '../core/catalog.js';
 import { formatRut, fmtDate, isIsoDate, normalizeText } from '../core/format.js';
 import { importEncKey, generatePassphrase, deriveTeamKeys } from '../sync/crypto.js';
@@ -295,7 +295,7 @@ export function initUsersView(ctx) {
       const t = await token();
       const uid = newUserId();
       const { complemento } = await api.preparar(t, uid);
-      const tempPassword = generateTempPassword();
+      const tempPassword = initialPasswordForRut(p.rut);
       const c = await credentialsFor({ password: tempPassword, teamKeyB64: teamKeyB64(), uid, complemento });
       const perfil = await encryptProfile(await importEncKey(teamKeyB64()), uid, {
         nombre: p.nombre,
@@ -318,7 +318,7 @@ export function initUsersView(ctx) {
       await load();
       await uiCopy({
         title: 'Cuenta creada',
-        message: `${p.nombre} entra con su RUT (${formatRut(p.rut)}) y esta clave temporal de un solo uso (vence en ${INITIAL_PASSWORD_HOURS} horas). Entrégasela por un canal seguro; no se volverá a mostrar:`,
+        message: `${p.nombre} entra con su RUT (${formatRut(p.rut)}) y como clave inicial su RUT sin dígito verificador (${tempPassword}). Vence en ${INITIAL_PASSWORD_HOURS} horas; al entrar deberá crear su clave personal:`,
         copyText: tempPassword,
         tone: 'ok',
       });
@@ -392,7 +392,7 @@ export function initUsersView(ctx) {
   async function reset(u) {
     const ok = await uiConfirm({
       title: 'Restablecer clave',
-      message: `Se generará una clave temporal aleatoria de un solo uso para ${u.nombre}, válida por ${INITIAL_PASSWORD_HOURS} horas. Sus sesiones abiertas se cierran y al entrar deberá crear una clave nueva.`,
+      message: `La clave inicial de ${u.nombre} volverá a ser su RUT sin dígito verificador, válida por ${INITIAL_PASSWORD_HOURS} horas. Sus sesiones abiertas se cierran y al entrar deberá crear una clave nueva.`,
       tone: 'warn',
       okLabel: 'Restablecer',
     });
@@ -400,13 +400,13 @@ export function initUsersView(ctx) {
     try {
       const t = await token();
       const { complemento } = await api.preparar(t, u.id, true);
-      const tempPassword = generateTempPassword();
+      const tempPassword = initialPasswordForRut(u.rut);
       const c = await credentialsFor({ password: tempPassword, teamKeyB64: teamKeyB64(), uid: u.id, complemento });
       await api.restablecer(t, { id: u.id, sal: c.sal, iter: c.iter, acceso: c.acceso, envuelta: c.envuelta });
       await load();
       await uiCopy({
         title: 'Clave restablecida',
-        message: `Entrega esta clave temporal de un solo uso a ${u.nombre} por un canal seguro (vence en ${INITIAL_PASSWORD_HOURS} horas; no se volverá a mostrar):`,
+        message: `${u.nombre} puede entrar con su RUT sin dígito verificador (${tempPassword}) durante las próximas ${INITIAL_PASSWORD_HOURS} horas y crear una clave nueva:`,
         copyText: tempPassword,
         tone: 'ok',
       });

@@ -49,12 +49,12 @@ async function activateAccounts(page) {
   await page.locator('#msgDlg').getByRole('button', { name: 'Activar' }).click();
   await expect(page.locator('#msgTitle')).toHaveText('Cuentas activadas', { timeout: 20_000 });
   const tempPassword = await page.locator('#msgCopy').inputValue();
-  expect(tempPassword).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
+  expect(tempPassword).toBe('31234565');
   await page.locator('#msgOk').click();
   return tempPassword;
 }
 
-test('cuentas: activar, clave temporal aleatoria, 2FA, cifrado en reposo y bloqueo que limpia memoria', async ({ browser }) => {
+test('cuentas: activar, clave inicial RUT sin DV, 2FA, cifrado en reposo y bloqueo que limpia memoria', async ({ browser }) => {
   const [ca, cb, cc] = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
   const [A, B, C] = await Promise.all([ca.newPage(), cb.newPage(), cc.newPage()]);
   // A y B sincronizan con la contraseña del equipo (como hasta ahora).
@@ -67,9 +67,9 @@ test('cuentas: activar, clave temporal aleatoria, 2FA, cifrado en reposo y bloqu
   await save(A);
   await syncNow(A);
 
-  // A activa las cuentas: el RUT sin dígito verificador NO sirve; entra con la clave temporal aleatoria.
+  // A activa las cuentas: entra con su RUT sin dígito verificador.
   const adminTemp = await activateAccounts(A);
-  await login(A, RUT, '31234565');
+  await login(A, RUT, 'clave-erronea');
   await expect(A.locator('#loginErr')).toContainText('incorrectos');
   await login(A, RUT, adminTemp);
   await expect(A.locator('#pwForm')).toBeVisible();
@@ -212,8 +212,7 @@ test('usuarios: el administrador crea, restablece y desactiva cuentas; siempre q
   await A.locator('#dlgOk').click();
   await expect(A.locator('#msgTitle')).toHaveText('Cuenta creada', { timeout: 20_000 });
   const anaTemp1 = await A.locator('#msgCopy').inputValue();
-  expect(anaTemp1).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
-  await expect(A.locator('#msgDlg')).not.toContainText('11111111');
+  expect(anaTemp1).toBe('11111111');
   await A.locator('#msgOk').click();
   await expect(card.locator('#usersList')).toContainText('Ana Admisión');
   await expect(card.locator('#usersList')).toContainText('Clave inicial');
@@ -262,8 +261,7 @@ test('usuarios: el administrador crea, restablece y desactiva cuentas; siempre q
   await A.locator('#msgDlg').getByRole('button', { name: 'Restablecer' }).click();
   await expect(A.locator('#msgTitle')).toHaveText('Clave restablecida', { timeout: 20_000 });
   const anaTemp2 = await A.locator('#msgCopy').inputValue();
-  expect(anaTemp2).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
-  expect(anaTemp2).not.toBe(anaTemp1);
+  expect(anaTemp2).toBe('11111111');
   await A.locator('#msgOk').click();
   await expect(ana).toContainText('Clave inicial', { timeout: 20_000 });
   await login(B, '11.111.111-1', anaTemp2);

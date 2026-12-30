@@ -49,13 +49,13 @@ function rutBody(rut) {
 }
 
 /**
- * Genera una clave temporal aleatoria de un solo uso (10 caracteres Crockford Base32,
- * formato `XXXXX-XXXXX`, 50 bits de entropía; sin caracteres ambiguos I/L/O/U).
- * @param {(n: number) => Uint8Array} [rng]
+ * Clave inicial de una cuenta: cuerpo del RUT sin dígito verificador ni puntos
+ * (p. ej. `31.234.565-K` → `31234565`). Al entrar se exige crear una clave personal.
+ * @param {unknown} rut
  */
-export function generateTempPassword(rng = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n))) {
-  const chars = Array.from(rng(10), (b) => BACKUP_ALPHABET[b & 31]).join('');
-  return `${chars.slice(0, 5)}-${chars.slice(5)}`;
+export function initialPasswordForRut(rut) {
+  const valid = accountRut(rut);
+  return valid ? rutBody(valid) : '';
 }
 
 /**

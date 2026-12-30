@@ -22,7 +22,7 @@ import { createInterface } from 'node:readline/promises';
 import { deriveTeamKeys, tokenHash, importEncKey, passphraseProblem } from '../src/sync/crypto.js';
 import { createAccounts } from '../src/sync/accounts.js';
 import { credentialsFor, decryptProfile, encryptProfile } from '../src/sync/accountCrypto.js';
-import { accountRut, generateTempPassword, INITIAL_PASSWORD_HOURS } from '../src/core/accounts.js';
+import { accountRut, initialPasswordForRut, INITIAL_PASSWORD_HOURS } from '../src/core/accounts.js';
 import { createFsBlobStore } from './fs-blob-store.mjs';
 
 const [rutArg, nombre] = process.argv.slice(2);
@@ -84,12 +84,12 @@ if (!accounts.ready) {
   console.error(accounts.configError);
   process.exit(1);
 }
-const tempPassword = generateTempPassword();
+const tempPassword = initialPasswordForRut(rut);
 const r = await accounts.recoverAdmin({
   rut,
   credentials: (uid, complemento) => credentialsFor({ password: tempPassword, teamKeyB64: keys.encKey, uid, complemento }),
   perfil: nombre ? (uid) => encryptProfile(teamKey, uid, { nombre, rut, rol: 'medico' }) : undefined,
 });
 console.log(
-  `${r.creada ? 'Cuenta creada' : 'Cuenta recuperada'}: ${rut} es administrador/a (2FA restablecido). Entra con la clave temporal ${tempPassword}, crea tu clave personal y activa Google Authenticator (vence en ${INITIAL_PASSWORD_HOURS} h).`,
+  `${r.creada ? 'Cuenta creada' : 'Cuenta recuperada'}: ${rut} es administrador/a (2FA restablecido). Entra con tu RUT sin dígito verificador (${tempPassword}) y crea tu clave personal (vence en ${INITIAL_PASSWORD_HOURS} h).`,
 );
