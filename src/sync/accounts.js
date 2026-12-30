@@ -73,7 +73,8 @@ export { CLIENT_EVENTS };
  */
 function refusedBeforeBody(req, method, action, ready, error) {
   if (req.method !== method) return fail(405, 'metodo', `Usa ${method} para ${action}`);
-  if (!ready) return fail(503, 'no_configurado', error || 'Cuentas no configuradas en el servidor (faltan ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY).');
+  if (!ready)
+    return fail(503, 'no_configurado', error || 'Cuentas no configuradas en el servidor (faltan ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY).');
   return null;
 }
 

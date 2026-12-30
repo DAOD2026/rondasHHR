@@ -219,8 +219,7 @@ test('cifrado local siempre activo: dispositivo sin cuentas ni PIN, paso a PIN/r
   const inner = await idbBackend(dbName, factory);
   await inner.put('pacientes', ficha);
   const devStore = idbDeviceKeyStore(dbName, factory);
-  const mkVault = (b, s, onOpen) =>
-    createPcVault({ storage: base, name: 'oft_llave_pc_v1', targets: [b, s], deviceKey: devStore, onOpen });
+  const mkVault = (b, s, onOpen) => createPcVault({ storage: base, name: 'oft_llave_pc_v1', targets: [b, s], deviceKey: devStore, onOpen });
 
   // 1. Primer arranque sin cuentas ni PIN: cifra de inmediato con llave no extraíble de dispositivo.
   const b1 = sealedBackend(inner);

@@ -78,8 +78,7 @@ const accountKey = (localHex) => deriveAesKey(fromHex(localHex), 'cuenta');
 const teamKey = (teamKeyB64) => deriveAesKey(fromB64(teamKeyB64), 'equipo');
 
 /** @param {unknown} v @returns {v is ArchivoLlave} */
-const isFile = (v) =>
-  isRecord(v) && v.v === 1 && isRecord(v.cuentas) && (isRecord(v.equipo) || isRecord(v.dispositivo) || isRecord(v.pin));
+const isFile = (v) => isRecord(v) && v.v === 1 && isRecord(v.cuentas) && (isRecord(v.equipo) || isRecord(v.dispositivo) || isRecord(v.pin));
 
 /**
  * @param {{
@@ -177,7 +176,10 @@ export function createPcVault({ storage, name, targets, deviceKey = null, onOpen
       const d = raw || randomBytes(32);
       const pinSalt = toB64(randomBytes(16));
       const recSalt = toB64(randomBytes(16));
-      const [kPin, kRec] = await Promise.all([deriveSecretKey(String(pin), pinSalt), deriveSecretKey(normRecoveryCode(recoveryCode), recSalt)]);
+      const [kPin, kRec] = await Promise.all([
+        deriveSecretKey(String(pin), pinSalt),
+        deriveSecretKey(normRecoveryCode(recoveryCode), recSalt),
+      ]);
       const [pinEnv, recEnv, equipo] = await Promise.all([
         wrap(d, kPin, 'pin'),
         wrap(d, kRec, 'recuperacion'),
@@ -254,9 +256,7 @@ export function createPcVault({ storage, name, targets, deviceKey = null, onOpen
         return activate(d, true);
       }
       const d =
-        (await unwrap(file.cuentas[uid], kAccount, uid)) ||
-        (await unwrap(file.equipo, kTeam, 'equipo')) ||
-        (await unwrapDevice(file));
+        (await unwrap(file.cuentas[uid], kAccount, uid)) || (await unwrap(file.equipo, kTeam, 'equipo')) || (await unwrapDevice(file));
       if (!d) throw new Error('No se pudieron abrir los datos guardados en este PC (cambió la clave del equipo). Avisa al administrador.');
       await renew(file, d, { kTeam, kAccount, uid });
       return activate(d, false);

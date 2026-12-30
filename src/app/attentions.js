@@ -169,7 +169,8 @@ export function rutOwner(patients, rut, exceptId) {
   if (!k) return null;
   return (
     patients.find(
-      (p) => p.id !== exceptId && !isDeletedPatient(p) && !p.f?.fusionado_en && isValidRut(p.f?.paciente_rut) && rutKey(p.f?.paciente_rut) === k,
+      (p) =>
+        p.id !== exceptId && !isDeletedPatient(p) && !p.f?.fusionado_en && isValidRut(p.f?.paciente_rut) && rutKey(p.f?.paciente_rut) === k,
     ) || null
   );
 }

@@ -419,9 +419,7 @@ function describePatientForMerge(p, n) {
 function mergeConfirmOptions(keep, drop, keepCount, dropCount) {
   const diff = (/** @type {string} */ k) => Boolean(keep.f[k] && drop.f[k] && keep.f[k] !== drop.f[k]);
   const warnDiff = diff('paciente_fnac') || diff('paciente_sexo');
-  const mismatch = warnDiff
-    ? ' Atención: difieren en fecha de nacimiento o sexo; confirma que realmente sean la misma persona.'
-    : '';
+  const mismatch = warnDiff ? ' Atención: difieren en fecha de nacimiento o sexo; confirma que realmente sean la misma persona.' : '';
   return {
     title: 'Confirmar unión de fichas',
     message: `Se conservará: ${describePatientForMerge(keep, keepCount)}. Se unirá y absorberá: ${describePatientForMerge(drop, dropCount)}. Los datos vacíos se completan y las atenciones pasan a la ficha conservada; nada se borra.${mismatch}`,
