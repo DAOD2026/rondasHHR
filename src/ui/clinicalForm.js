@@ -179,6 +179,10 @@ export async function openClinicalForm(ctx, opts) {
       markSaveFailed();
       return false;
     }
+    if (force && !ctx.persist(() => ctx.store.saveDraft(ctx.rec))) {
+      markSaveFailed();
+      return false;
+    }
     if (pendingSave) err.textContent = '';
     pendingSave = false;
     previous = values;
