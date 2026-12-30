@@ -100,6 +100,9 @@ async function openRepo(storage, practice, locked) {
   }
 }
 
+/** Almacén de llave de dispositivo si corresponde (IndexedDB disponible y fuera de modo práctica). @param {boolean} practice */
+const makeDeviceKey = (practice) => (!practice && globalThis.indexedDB ? idbDeviceKeyStore(dbName(false)) : null);
+
 /**
  * Abre la bóveda del PC en modo dispositivo si no hay cuentas ni PIN (cifra desde el primer uso).
  * @param {boolean} practice
@@ -127,12 +130,11 @@ async function main() {
   const { repo, sealed } = await openRepo(storage, practice, locked);
   /** Carga lo cifrado al abrir la llave tras entrar (se asigna cuando existe el contexto). */
   let afterUnlock = async () => {};
-  const deviceKey = !practice && globalThis.indexedDB ? idbDeviceKeyStore(dbName(false)) : null;
   const pcVault = createPcVault({
     storage: plain,
     name: K.pcKey,
     targets: sealed ? [sealedLs, sealed] : [sealedLs],
-    deviceKey,
+    deviceKey: makeDeviceKey(practice),
     // La primera vez los datos ya estaban cargados (legibles): solo se cifraron.
     onOpen: ({ first }) => (first ? undefined : afterUnlock()),
   });

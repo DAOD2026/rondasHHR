@@ -89,6 +89,14 @@ function hasHomonym(patients, nombre) {
   return patients.some((x) => !isDeletedPatient(x) && isCanonicalPatient(patients, x) && normalizeText(x.f.paciente_nombre) === key);
 }
 
+/** Texto de ayuda cuando no existe ficha previa para los datos ingresados. @param {import('../domain').Paciente[]} patients @param {string} rut @param {string} nombre @param {string | null} id */
+function noMatchHint(patients, rut, nombre, id) {
+  if (!rut.trim() && hasHomonym(patients, nombre)) {
+    return 'Ya existe una ficha con ese nombre (sin RUT). Se creará una ficha aparte; si es la misma persona, puedes unirlas luego en Pacientes.';
+  }
+  return id && rut.trim() ? 'Paciente nuevo.' : '';
+}
+
 /** Completa los campos vacíos con la ficha existente del paciente (solo si hay RUT válido). @param {AppContext} ctx */
 function fillFromRegistry(ctx) {
   const rut = $('#ing_rut').value;
@@ -96,12 +104,7 @@ function fillFromRegistry(ctx) {
   const id = isValidRut(rut) ? resolvePatientId({ paciente_rut: rut }, patients) : null;
   const p = id && ctx.store.getPatient(id);
   if (!p) {
-    $('#ingHint').textContent =
-      !rut.trim() && hasHomonym(patients, $('#ing_nombre').value)
-        ? 'Ya existe una ficha con ese nombre (sin RUT). Se creará una ficha aparte; si es la misma persona, puedes unirlas luego en Pacientes.'
-        : id && rut.trim()
-          ? 'Paciente nuevo.'
-          : '';
+    $('#ingHint').textContent = noMatchHint(patients, rut, $('#ing_nombre').value, id);
     return;
   }
   ctx.intakePatientId = p.id;
