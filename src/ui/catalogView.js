@@ -38,7 +38,6 @@ export function initCatalogView(ctx) {
   });
 
   $('#medAdd').addEventListener('click', () => editProfile(ctx));
-  $('#medGoUsers').addEventListener('click', () => ctx.showSettings('#usersCard'));
   $('#opAdd').addEventListener('click', () => editOperativo(ctx));
   /** @param {TipoCatalogo} kind */
   const listClick = (kind) => async (/** @type {MouseEvent} */ e) => {
@@ -200,5 +199,5 @@ export function renderCatalogSettings(ctx) {
   );
   $('#medCount').textContent = String(ctx.medicos.length);
   $('#opCount').textContent = String(ctx.operativos.length);
-  $('#medGoUsers').hidden = !(ctx.accounts?.active && ctx.accounts?.user?.admin);
+  $('#medCard').hidden = Boolean(ctx.accounts?.active);
 }

@@ -90,10 +90,11 @@ test('cuentas: activar, clave inicial RUT sin DV, 2FA, cifrado en reposo y bloqu
   const { secret, backups } = await completeTotpEnrollment(A);
   await expect(A.locator('#userChip')).toContainText(NOMBRE);
   await expect(A.locator('#syncBadge')).toHaveText('Sincronizado', { timeout: 20_000 });
-  // Una sola identidad: la cuenta aparece sola entre los profesionales del formulario.
+  // Una sola identidad: con cuentas activas se oculta Perfiles manuales y la cuenta aparece sola en Médico.
   await ajustes(A, 'Listas');
-  await expect(A.locator('#medList')).toContainText(NOMBRE);
-  await expect(A.locator('#medHint')).toContainText('se agrega sola al entrar');
+  await expect(A.locator('#medCard')).toBeHidden();
+  await tab(A, 'Atención');
+  await expect(A.locator('#medicoSel')).toContainText(NOMBRE);
   // Lo que registra queda a nombre de la cuenta (identidad verificada).
   await fillPatient(A, { nombre: 'Paciente Con Cuenta' });
   await save(A);

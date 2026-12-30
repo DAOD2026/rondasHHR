@@ -199,7 +199,7 @@ function checkPeople(ctx) {
       { state: 'ok', title: 'Sesión', text: `${acc.nombre} · ${rolLabel(acc.rol)}${acc.admin ? ' · administrador/a' : ''}.` },
       doctors
         ? { state: 'ok', title, text: medicos(doctors) + '.' }
-        : { state: 'info', title, text: 'Aún no hay: cada médico aparece al entrar con su cuenta (o agrégalo en Ajustes → Listas).' },
+        : { state: 'info', title, text: 'Aún no hay: cada médico aparece automáticamente al entrar con su cuenta.' },
     ];
   }
   const create = { action: 'profiles', actionLabel: 'Crear' };

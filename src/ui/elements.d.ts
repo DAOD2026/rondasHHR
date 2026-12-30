@@ -226,8 +226,8 @@ export interface ElementosPorId {
   '#loginTitle': HTMLElement;
   '#main': HTMLElement;
   '#medAdd': HTMLButtonElement;
+  '#medCard': HTMLElement;
   '#medCount': HTMLElement;
-  '#medGoUsers': HTMLButtonElement;
   '#medHint': HTMLElement;
   '#medList': HTMLElement;
   '#medicoSel': HTMLSelectElement;

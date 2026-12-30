@@ -559,9 +559,7 @@ export function createAccountsController(ctx, { vault } = {}) {
     $('#acctActivate').hidden = !canActivateHere;
     $('#acctSession').hidden = !u;
     $('#acctState').textContent = session.on ? 'Activas' : 'Sin activar';
-    $('#medHint').textContent = u
-      ? 'Profesionales que aparecen en el campo Médico. Con cuentas de usuario, cada persona se agrega sola al entrar; aquí puedes sumar a quien no tiene cuenta.'
-      : 'Médicos y otros profesionales. Cada uno elige su perfil al registrar: el historial de cambios guarda quién hizo cada cambio.';
+    $('#medCard').hidden = Boolean(session.on);
     if (u) {
       renderWho(u);
       $('#acctLockMin').value = String(store.loadSessionLockMinutes());
