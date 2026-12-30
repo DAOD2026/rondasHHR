@@ -22,10 +22,6 @@ import {
 import { statsAggregateWorkbook as oftalmoAgg } from '../src/specialties/oftalmologia/reportes.js';
 import { buildAttentionPdf as oftalmoPdf } from '../src/specialties/oftalmologia/pdf.js';
 import { DEFAULT_PROCS as OFT_PROCS } from '../src/specialties/oftalmologia/config.js';
-import { filterRecords as orlFilter, operativosOf as orlOps, computeStats as orlStats } from '../src/specialties/orl/estadistica.js';
-import { statsAggregateWorkbook as orlAgg } from '../src/specialties/orl/reportes.js';
-import { buildAttentionPdf as orlPdf } from '../src/specialties/orl/pdf.js';
-import { DEFAULT_PROCS as ORL_PROCS } from '../src/specialties/orl/config.js';
 import { CLIENT_EVENTS, logoutReason } from '../src/sync/accounts/validate.js';
 import { EVENT_INFO, sessionRows } from '../src/core/accessLog.js';
 import { errorEntry, formatLog } from '../src/core/errlog.js';
@@ -109,13 +105,10 @@ describe('M-01: anulación lógica auditable de atenciones clínicas', () => {
     );
     assert.equal(attentionsOf(all, 'p_pac1', { includeVoided: true }).length, 2);
 
-    // Estadística de oftalmología y ORL excluyen anuladas.
+    // Estadística de oftalmología excluye anuladas.
     assert.equal(oftalmoFilter(all).length, 1);
     assert.deepEqual(oftalmoOps(all), ['Op Activo']);
     assert.equal(oftalmoStats(all, OFT_PROCS).n, 1);
-    assert.equal(orlFilter(all).length, 1);
-    assert.deepEqual(orlOps(all), ['Op Activo']);
-    assert.equal(orlStats(all, ORL_PROCS).n, 1);
 
     // Metadatos de anulación no convierten un preingreso vacío en atención clínica.
     const pre = normalizeRecord({
@@ -133,13 +126,10 @@ describe('M-01: anulación lógica auditable de atenciones clínicas', () => {
       ['a_ok'],
     );
 
-    // PDFs (oftalmología y ORL) llevan título [ANULADA].
+    // PDF de oftalmología lleva título [ANULADA].
     const pOft = await oftalmoPdf(TEMPLATE, voided, OFT_PROCS);
     const docOft = await PDFDocument.load(pOft.bytes);
     assert.match(docOft.getTitle() || '', /^\[ANULADA\]/);
-    const pOrl = await orlPdf(new Uint8Array(), voided, ORL_PROCS);
-    const docOrl = await PDFDocument.load(pOrl.bytes);
-    assert.match(docOrl.getTitle() || '', /^\[ANULADA\]/);
   });
 });
 
@@ -183,7 +173,7 @@ describe('M-02: respaldos cifrados AES-256-GCM y Excel agregado sin datos nomina
     await assert.rejects(decryptBackupBytes(utf8(JSON.stringify(env)), 'ClaveRespaldo#2026'), /otra aplicación/);
   });
 
-  test('statsAggregateWorkbook (oftalmología y ORL) no contiene hojas nominales ni identificadores de pacientes', () => {
+  test('statsAggregateWorkbook (oftalmología) no contiene hojas nominales ni identificadores de pacientes', () => {
     const rec = sampleAttention();
     const oftSheets = oftalmoAgg([rec], OFT_PROCS);
     assert.deepEqual(
@@ -192,14 +182,6 @@ describe('M-02: respaldos cifrados AES-256-GCM y Excel agregado sin datos nomina
     );
     const oftDump = JSON.stringify(oftSheets);
     for (const pii of ['Ana Torres', '12.345.678-5', '987654321']) assert.equal(oftDump.includes(pii), false, pii);
-
-    const orlSheets = orlAgg([rec], ORL_PROCS);
-    assert.deepEqual(
-      orlSheets.map((s) => s.name),
-      ['Resumen'],
-    );
-    const orlDump = JSON.stringify(orlSheets);
-    for (const pii of ['Ana Torres', '12.345.678-5', '987654321']) assert.equal(orlDump.includes(pii), false, pii);
   });
 });
 

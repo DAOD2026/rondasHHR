@@ -38,8 +38,5 @@
     "pdf-lib": "1.17.1",
     "prettier": "3.10.1",
     "typescript": "5.9.3"
-  },
-  "dependencies": {
-    "@netlify/blobs": "11.1.9"
   }
 }

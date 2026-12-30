@@ -31,27 +31,19 @@ jobs:
         run: npm run format:check
       - name: Tipos (tsc --checkJs)
         run: npm run typecheck
+      - name: Build
+        run: npm run build
       - name: Pruebas unitarias e integración (con cobertura mínima)
         run: npm run test:coverage
       - name: Dependencias de producción sin vulnerabilidades altas
         run: npm audit --omit=dev --audit-level=high
       - name: Estrés de sincronización (200 escenarios concurrentes)
         run: npm run test:stress
-      - name: Build
-        run: npm run build
-      - name: dist/ está al día con el código fuente
-        run: git diff --exit-code -- dist/ || (echo "::error::dist/ no coincide con el código. Ejecuta 'npm run build' y commitea dist/." && exit 1)
-      # Especialidad piloto: se construye en un directorio temporal (no toca dist/ ni se publica).
-      - name: Build de la especialidad piloto ORL (sin publicar)
-        env:
-          ESPECIALIDAD: orl
-        run: |
-          out="$RUNNER_TEMP/orl/index.html"
-          node scripts/build.mjs --out "$out"
-          grep -q 'id="otoscopia_od"' "$out" || (echo "::error::El build ORL no contiene el formulario ORL" && exit 1)
-          grep -q 'id="audiometria_od"' "$out" || (echo "::error::El build ORL no contiene el formulario ORL" && exit 1)
-          if grep -q 'id="od_pio"' "$out"; then echo "::error::El build ORL contiene el formulario de oftalmología" && exit 1; fi
-          git diff --exit-code -- dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
 
   e2e:
     name: Pruebas en navegador (Playwright)

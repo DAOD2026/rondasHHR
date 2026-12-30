@@ -10,7 +10,7 @@
 | Secreto | Dónde vive | Qué protege | Quién lo conoce / gestiona |
 |---|---|---|---|
 | **Contraseña del equipo (deriva `K` y token de equipo)** | Nunca en el servidor; solo derivada en el navegador (`src/sync/crypto.js`) y envuelta por cuenta (`src/sync/accountCrypto.js`) | Cifrado E2EE de todas las fichas, atenciones, adjuntos y perfiles | **Custodia dual física** (ver §2). No se comparte por correo ni mensajería instantánea. |
-| **`SYNC_TOKEN_SHA256`** | Variable de entorno del servidor (`netlify/functions/sync.mjs`, `scripts/server-onprem.mjs`) | Huella SHA-256 del token del equipo (solo permite activar la primera cuenta o validar sincronización heredada; **no permite descifrar datos**) | Administración TI / plataforma |
+| **`SYNC_TOKEN_SHA256`** | Variable de entorno del servidor (`scripts/server-onprem.mjs`) | Huella SHA-256 del token del equipo (solo permite activar la primera cuenta o validar sincronización heredada; **no permite descifrar datos**) | Administración TI / plataforma |
 | **`ACCOUNTS_SERVER_SECRET`** | Variable de entorno dedicada (`src/sync/accounts/secrets.js`, `M-12`) | Firma de tokens de sesión, verificadores HMAC de claves y huellas de RUT/IP | Administración TI / plataforma (independiente de la frase del equipo) |
 | **`TOTP_ENC_KEY`** | Variable de entorno dedicada (`src/sync/accounts/secrets.js`, `M-12`) | Cifrado AES-256-GCM en reposo de los secretos TOTP (Google Authenticator) en el almacén | Administración TI / plataforma (rotación compatible sin expulsar usuarios existentes) |
 | **Llave local del PC (`D`)** | Envuelta en `localStorage` (`src/storage/pcVault.js`), nunca en claro | Cifrado local de IndexedDB y `localStorage` en cada box | Automática por PC; se abre solo tras validar clave personal + 2FA |

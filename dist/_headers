@@ -1,2 +1,0 @@
-/*
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-IVLP/GsjFgWkgA3sBUJjI6Tg1CnBDynQK4nylEa7Gk8='; style-src 'sha256-fmG4EG5ghmZrmggTQZCcTCzAuUO9vWJobmNHZqBTcF4='; img-src 'self' data: blob:; frame-src blob:; object-src blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'

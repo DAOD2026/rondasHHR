@@ -38,5 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          npm ci
+          npm run build
           node scripts/release-notes.mjs "${{ steps.v.outputs.version }}" > notas.md
-          gh release create "v${{ steps.v.outputs.version }}" --target "$GITHUB_SHA" --title "Versión ${{ steps.v.outputs.version }}" --notes-file notas.md
+          gh release create "v${{ steps.v.outputs.version }}" dist/Hoja_Atencion_Oftalmologica.html --target "$GITHUB_SHA" --title "Versión ${{ steps.v.outputs.version }}" --notes-file notas.md

@@ -20,7 +20,7 @@ test('tipos: jsconfig.json es estricto y cubre todo src/', () => {
 test('tipos: el código de Node y el service worker también se verifican en modo estricto', () => {
   // Cada configuración hereda la estricta de jsconfig.json y cubre todo su código.
   const covers = {
-    'jsconfig.node.json': ['scripts/**/*.mjs', 'netlify/**/*.mjs'],
+    'jsconfig.node.json': ['scripts/**/*.mjs'],
     'jsconfig.sw.json': ['public/**/*.js'],
   };
   for (const [file, globs] of Object.entries(covers)) {
@@ -47,7 +47,7 @@ test('tipos: el código de Node y el service worker también se verifican en mod
 });
 
 test('tipos: sin @ts-ignore, @ts-nocheck ni @ts-expect-error en el código', () => {
-  const hits = ['src/**/*.js', 'scripts/**/*.mjs', 'netlify/**/*.mjs', 'public/**/*.js']
+  const hits = ['src/**/*.js', 'scripts/**/*.mjs', 'public/**/*.js']
     .flatMap((g) => globSync(g, { cwd: root.pathname }))
     .filter((f) => /@ts-(ignore|nocheck|expect-error)/.test(readFileSync(new URL(f, root), 'utf8')));
   assert.deepEqual(hits, [], 'Corrige el tipo en vez de silenciar al verificador');

@@ -353,6 +353,7 @@
         <p class="hint" id="medHint">Médicos y otros profesionales. Cada uno elige su perfil al registrar: el historial de cambios guarda quién hizo cada cambio.</p>
         <div class="list" id="medList"></div>
         <button type="button" class="btn sm addbtn" id="medAdd" data-perm="ajustes"><svg aria-hidden="true"><use href="#i-plus"/></svg>Agregar perfil</button>
+        <button type="button" class="btn sm addbtn" id="medGoUsers" hidden>Gestionar en Usuarios</button>
       </div>
       <div class="card">
         <h2>Operativos <span class="badge" id="opCount">0</span></h2>
@@ -381,38 +382,41 @@
           <input type="file" id="bkImp" accept=".json,.zip,.hhrbk,application/json,application/zip" hidden>
         </div>
       </div>
-    <div class="card" id="purgeCard" data-perm="ajustes">
-      <h2>Purga controlada (registros en Eloísa)</h2>
-      <p class="muted">Elimina de la app únicamente atenciones ya marcadas como volcadas a Eloísa y descarga un Acta de Purga con huella SHA-256. Las atenciones sin conciliar nunca se eliminan.</p>
-      <div class="g2 u-mt10">
-        <div><label class="l" for="purgeOp">Operativo</label><select id="purgeOp"></select></div>
-        <div>
-          <label class="l" for="purgeDays">Antigüedad mínima en Eloísa</label>
-          <select id="purgeDays">
-            <option value="0">0 días (todas las volcadas)</option>
-            <option value="30">30 días</option>
-            <option value="60" selected>60 días (recomendado)</option>
-            <option value="90">90 días</option>
-          </select>
+    <details class="card" id="datosAdv">
+      <summary>Opciones avanzadas (purga Eloísa y zona de cuidado)</summary>
+      <div class="card u-mt10" id="purgeCard" data-perm="ajustes">
+        <h2>Purga controlada (registros en Eloísa)</h2>
+        <p class="muted">Elimina de la app únicamente atenciones ya marcadas como volcadas a Eloísa y descarga un Acta de Purga con huella SHA-256. Las atenciones sin conciliar nunca se eliminan.</p>
+        <div class="g2 u-mt10">
+          <div><label class="l" for="purgeOp">Operativo</label><select id="purgeOp"></select></div>
+          <div>
+            <label class="l" for="purgeDays">Antigüedad mínima en Eloísa</label>
+            <select id="purgeDays">
+              <option value="0">0 días (todas las volcadas)</option>
+              <option value="30">30 días</option>
+              <option value="60" selected>60 días (recomendado)</option>
+              <option value="90">90 días</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint" id="purgePreview"></p>
+        <div class="row u-mt10">
+          <button type="button" class="btn d sm" id="purgeBtn" data-perm="ajustes">Purgar volcadas y descargar acta</button>
         </div>
       </div>
-      <p class="hint" id="purgePreview"></p>
-      <div class="row u-mt10">
-        <button type="button" class="btn d sm" id="purgeBtn" data-perm="ajustes">Purgar volcadas y descargar acta</button>
-      </div>
-    </div>
-    <details class="card danger">
-      <summary>Zona de cuidado</summary>
-      <div class="row u-mt10">
-        <button type="button" class="btn d sm" id="anRegen" data-perm="ajustes">Nueva clave de seudonimización</button>
-        <button type="button" class="btn d sm" id="wipe" data-perm="ajustes">Borrar las atenciones de este equipo</button>
+      <div class="card danger u-mt10">
+        <h2>Zona de cuidado</h2>
+        <div class="row u-mt10">
+          <button type="button" class="btn d sm" id="anRegen" data-perm="ajustes">Nueva clave de seudonimización</button>
+          <button type="button" class="btn d sm" id="wipe" data-perm="ajustes">Borrar las atenciones de este equipo</button>
+        </div>
       </div>
     </details>
   </div>
   <div class="ajsec" id="aj-admin" role="tabpanel" aria-labelledby="ajt-admin" hidden>
     <div class="card" id="usersCard" hidden>
       <h2>Usuarios <span class="badge" id="usersCount">0</span></h2>
-      <p class="hint">Cada persona entra con su RUT. Al crear o restablecer una cuenta se genera una clave temporal aleatoria de un solo uso (vence en 12 horas); al entrar debe crear la suya.</p>
+      <p class="hint">Cada persona entra con su RUT. Al crear o restablecer una cuenta, la clave inicial es su RUT sin dígito verificador (vence en 12 horas); al entrar debe crear la suya.</p>
       <div class="row u-gap8 u-wrap u-aic">
         <input id="usersSearch" type="search" placeholder="Buscar por nombre o RUT" aria-label="Buscar usuario" class="u-grow u-minw160">
         <button type="button" class="btn p sm" id="usersAdd"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nuevo usuario</button>
@@ -422,47 +426,50 @@
       <p class="msg err" id="usersErr" role="alert"></p>
       <div id="usersList" class="plist"></div>
     </div>
-    <div class="card" id="auditCard" hidden>
-      <h2>Registro de accesos y alertas (Art. 14 sexies)</h2>
-      <p class="hint">Quién entró y cuánto tiempo, qué fichas y atenciones abrió, qué descargó y qué guardó. Lo escribe el servidor, con su hora, y no se puede editar. Hasta 62 días por consulta general; sin tope al consultar por paciente.</p>
-      <div class="row u-gap8 u-wrap u-aic">
-        <label class="muted" for="audDesde">Desde</label>
-        <input type="date" id="audDesde" class="u-wauto">
-        <label class="muted" for="audHasta">Hasta</label>
-        <input type="date" id="audHasta" class="u-wauto">
-        <button type="button" class="btn p sm" id="audLoad">Consultar</button>
+    <details class="card" id="adminAdv">
+      <summary>Opciones avanzadas (auditoría, ARSOP y rotación de llave K)</summary>
+      <div class="card u-mt10" id="auditCard" hidden>
+        <h2>Registro de accesos y alertas (Art. 14 sexies)</h2>
+        <p class="hint">Quién entró y cuánto tiempo, qué fichas y atenciones abrió, qué descargó y qué guardó. Lo escribe el servidor, con su hora, y no se puede editar. Hasta 62 días por consulta general; sin tope al consultar por paciente.</p>
+        <div class="row u-gap8 u-wrap u-aic">
+          <label class="muted" for="audDesde">Desde</label>
+          <input type="date" id="audDesde" class="u-wauto">
+          <label class="muted" for="audHasta">Hasta</label>
+          <input type="date" id="audHasta" class="u-wauto">
+          <button type="button" class="btn p sm" id="audLoad">Consultar</button>
+        </div>
+        <div class="row u-gap8 u-wrap u-aic u-mt10">
+          <label class="muted" for="audPatient">Historial completo por paciente</label>
+          <select id="audPatient" class="u-grow u-minw160"></select>
+          <button type="button" class="btn sm" id="audPatientLoad">Ver historial completo</button>
+        </div>
+        <div class="row u-gap8 u-wrap u-aic u-mt10" id="audFilters" hidden>
+          <select id="audUser" aria-label="Persona" class="u-wauto"></select>
+          <select id="audGroup" aria-label="Tipo de evento" class="u-wauto"></select>
+          <input id="audQuery" type="search" placeholder="Buscar paciente, persona o acción" aria-label="Buscar en el registro" class="u-grow u-minw160">
+          <button type="button" class="btn sm" id="audXlsx">Descargar Excel</button>
+        </div>
+        <p class="msg err" id="audErr" role="alert"></p>
+        <div id="audResult"></div>
       </div>
-      <div class="row u-gap8 u-wrap u-aic u-mt10">
-        <label class="muted" for="audPatient">Historial completo por paciente</label>
-        <select id="audPatient" class="u-grow u-minw160"></select>
-        <button type="button" class="btn sm" id="audPatientLoad">Ver historial completo</button>
+      <div class="card u-mt10" id="arsopCard" hidden>
+        <h2>Solicitudes ARSOP (Ley 21.719 · 30 días) <span class="badge" id="arsopCount">0</span></h2>
+        <p class="hint" id="arsopSummary">Sin solicitudes ARSOP registradas.</p>
+        <div class="row u-gap8 u-wrap u-aic">
+          <select id="arsopFilter" aria-label="Estado de solicitud ARSOP" class="u-wauto"></select>
+          <button type="button" class="btn p sm" id="arsopNewBtn"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nueva solicitud</button>
+          <button type="button" class="btn sm" id="arsopXlsx">Descargar Excel</button>
+        </div>
+        <div id="arsopList" class="plist u-mt10"></div>
       </div>
-      <div class="row u-gap8 u-wrap u-aic u-mt10" id="audFilters" hidden>
-        <select id="audUser" aria-label="Persona" class="u-wauto"></select>
-        <select id="audGroup" aria-label="Tipo de evento" class="u-wauto"></select>
-        <input id="audQuery" type="search" placeholder="Buscar paciente, persona o acción" aria-label="Buscar en el registro" class="u-grow u-minw160">
-        <button type="button" class="btn sm" id="audXlsx">Descargar Excel</button>
+      <div class="card u-mt10" id="securityCard" hidden>
+        <h2>Seguridad criptográfica y rotación de llave (K)</h2>
+        <p class="hint" id="secStatus">Verificando estado criptográfico…</p>
+        <div class="row u-gap8 u-wrap u-mt10">
+          <button type="button" class="btn d sm" id="rotateKeyBtn">Rotar llave de cifrado del equipo (K)</button>
+        </div>
       </div>
-      <p class="msg err" id="audErr" role="alert"></p>
-      <div id="audResult"></div>
-    </div>
-    <div class="card" id="arsopCard" hidden>
-      <h2>Solicitudes ARSOP (Ley 21.719 · 30 días) <span class="badge" id="arsopCount">0</span></h2>
-      <p class="hint" id="arsopSummary">Sin solicitudes ARSOP registradas.</p>
-      <div class="row u-gap8 u-wrap u-aic">
-        <select id="arsopFilter" aria-label="Estado de solicitud ARSOP" class="u-wauto"></select>
-        <button type="button" class="btn p sm" id="arsopNewBtn"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nueva solicitud</button>
-        <button type="button" class="btn sm" id="arsopXlsx">Descargar Excel</button>
-      </div>
-      <div id="arsopList" class="plist u-mt10"></div>
-    </div>
-    <div class="card" id="securityCard" hidden>
-      <h2>Seguridad criptográfica y rotación de llave (K)</h2>
-      <p class="hint" id="secStatus">Verificando estado criptográfico…</p>
-      <div class="row u-gap8 u-wrap u-mt10">
-        <button type="button" class="btn d sm" id="rotateKeyBtn">Rotar llave de cifrado del equipo (K)</button>
-      </div>
-    </div>
+    </details>
   </div>
   <p class="hint verfoot">Oftalmología · Rondas HHR · versión <span id="appVersionAj"></span></p>
 </section>

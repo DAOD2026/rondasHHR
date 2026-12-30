@@ -30,7 +30,7 @@ La aplicación incorpora detección automatizada en **Ajustes → Administració
    - Si existe sospecha de compromiso de secretos del servidor, rotar también `ACCOUNTS_SERVER_SECRET` y `TOTP_ENC_KEY`.
 3. **Preservar evidencia forense:**
    - Exportar el registro de accesos en Excel (`auditoria.exportar`) y el historial completo de los pacientes potencialmente afectados (`?obj=…`, sin tope de 62 días).
-   - Conservar los logs JSON de servidor (`netlify/functions/sync.mjs`, `netlify/functions/cuentas.mjs` o `scripts/server-onprem.mjs`).
+   - Conservar los logs JSON de servidor (`scripts/server-onprem.mjs`).
 
 ---
 

@@ -10,7 +10,7 @@
 
 La lógica de servidor (`src/sync/server.js`, `src/sync/accounts.js` y `src/sync/backup.js`) opera sobre una interfaz mínima de almacenamiento de 5 métodos (`BlobStore`: `list`, `get`, `getWithMetadata`, `setJSON`, `delete`) con concurrencia optimista (`etag`, `onlyIfMatch`, `onlyIfNew`), encapsulada en `src/sync/blobStore.js`.
 
-Actualmente, las cuatro funciones de producción (`netlify/functions/sync.mjs`, `netlify/functions/cuentas.mjs`, `netlify/functions/backup.mjs` y `netlify/functions/backup-adjuntos.mjs`) envuelven `@netlify/blobs` mediante `createBlobStore(...)`. El servidor almacena **únicamente bloques cifrados de extremo a extremo** (AES-256-GCM con llave `K` derivada fuera del servidor), huellas HMAC de RUT/IP y metadatos de sesión sin datos clínicos en claro.
+El servidor local (`scripts/server-onprem.mjs` y `scripts/backup-onprem.mjs`) envuelve el almacenamiento en disco `scripts/fs-blob-store.mjs` (o un gateway HTTP con `createHttpBlobStore`). El servidor almacena **únicamente bloques cifrados de extremo a extremo** (AES-256-GCM con llave `K` derivada fuera del servidor), huellas HMAC de RUT/IP y metadatos de sesión sin datos clínicos en claro.
 
 ---
 
@@ -54,6 +54,6 @@ Conecta `scripts/server-onprem.mjs` a un gateway HTTP/REST sobre almacenamiento 
 | 2 | Contrato de Encargado de Tratamiento (DPA Art. 15 bis) vigente con Netlify Inc. | Disponible en portal legal Netlify | Formalizar firma institucional SSMO / Jurídica |
 | 3 | Base legal de transferencia internacional (Art. 27: cláusulas contractuales tipo / garantías adecuadas) | Mitigación técnica por cifrado E2EE + minimización | Incorporar Cláusulas Contractuales Tipo aprobadas por la Agencia |
 | 4 | Subencargados y ubicación de datos documentados | Documentado en `docs/cumplimiento/RAT_REGISTRO_ACTIVIDADES.md` | Revisión anual por DPD SSMO |
-| 5 | Secretos de servidor segregados (`ACCOUNTS_SERVER_SECRET`, `TOTP_ENC_KEY`) | Soportado en `netlify/functions/cuentas.mjs` y `netlify/functions/sync.mjs` | Configurar variables dedicadas en panel Netlify |
+| 5 | Secretos de servidor segregados (`ACCOUNTS_SERVER_SECRET`, `TOTP_ENC_KEY`) | Exigidos por `scripts/server-onprem.mjs` y `src/sync/accounts/secrets.js` | Generados con `scripts/init-onprem.mjs` en `/etc/rondas-hhr.env` |
 | 6 | Control de despliegues (sin publicación automática no revisada) | `published_deploy.locked` + `stop_builds` activos | Mantener despliegue manual controlado por jefatura/TI |
 | 7 | Plan de salida y portabilidad verificada | Implementado (`src/sync/blobStore.js`, `scripts/server-onprem.mjs`) | Evaluar migración a SSMO / Región Chile en revisión 2027 |

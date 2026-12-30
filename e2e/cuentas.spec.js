@@ -350,6 +350,7 @@ test('permisos: una administrativa ve las atenciones sin editarlas, hace el ingr
   // Registro de accesos: lo que abrió y descargó Ana, con el nombre del paciente.
   await syncNow(B); // envía los eventos pendientes (la cola está cifrada en el PC: se espera a verlos en el servidor)
   await ajustes(A, 'Administración');
+  await A.locator('#adminAdv > summary').click();
   await expect(A.locator('#auditCard')).toBeVisible();
   const result = A.locator('#audResult');
   await expect

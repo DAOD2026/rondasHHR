@@ -1,5 +1,6 @@
 node_modules/
-# Builds de otras especialidades (ESPECIALIDAD=<id> npm run build): no se publican desde aquí
+# Sitio empaquetado (se genera con `npm run build` o en CI/release)
+dist/
 dist-*/
 .DS_Store
 *.log

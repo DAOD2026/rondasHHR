@@ -64,6 +64,8 @@ export function initSettingsSections(ctx) {
     const el = /** @type {HTMLElement | null} */ (document.querySelector(selector));
     const sec = el?.closest('.ajsec');
     if (sec) show(sec.id.slice(3));
+    const det = /** @type {HTMLDetailsElement | null} */ (el?.closest('details'));
+    if (det) det.open = true;
     return el;
   };
 

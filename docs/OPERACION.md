@@ -38,11 +38,10 @@ NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/recover-admin.mjs 31.234
 
 ## Respaldos diarios automáticos
 
-- La función programada `netlify/functions/backup.mjs` corre **una vez al día** (`@daily`, hora UTC).
-- Copia todas las versiones guardadas del almacén `hhr-rondas` al almacén `hhr-rondas-respaldos`, en **un documento por día** (`AAAA-MM-DD.json`).
-- Se conservan **30 días**.
+- El script `scripts/backup-onprem.mjs` corre **una vez al día** (vía `cron` o `systemd timer`; ver `docs/DESPLIEGUE_LOCAL.md`).
+- Copia todas las versiones guardadas de `DATA_DIR` a `BACKUP_DIR`, en **un documento por día** (`AAAA-MM-DD.json`), conservando **30 días**.
 - Lo copiado sigue cifrado: un respaldo tampoco se puede leer sin la contraseña del equipo.
-- Cada ejecución deja en los logs de la función una línea `{"fn":"respaldo","dia":…,"claves":…,"borrados":[…]}`. En Netlify: *Logs → Functions → backup*.
+- Cada ejecución deja una línea JSON con el resultado (`{"fn":"respaldo",…}`).
 
 **Adjuntos** (fotos, PDF, Word): su contenido se respalda aparte, de forma **incremental**, con la función `backup-adjuntos`, que corre **cada hora**. Como el contenido de un adjunto no cambia, cada parte se copia una sola vez (a `adjuntos/…` en el mismo almacén de respaldos). Cada ejecución copia lo que alcanza en 20 s y la siguiente continúa, así que un volumen grande se pone al día en algunas horas. El contenido de un adjunto eliminado se conserva 30 días y luego se borra. Sus logs: `{"fn":"respaldo-adjuntos","copiadas":…,"pendientes":…}`.
 

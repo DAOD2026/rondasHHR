@@ -185,7 +185,7 @@ Abre `http://localhost:8787` y `http://127.0.0.1:8787`: son dos orígenes distin
 | Reglas de sincronización (puras) | `src/sync/protocol.js` |
 | Cliente HTTP y ciclo de sincronización | `src/sync/client.js` |
 | Servidor (lógica) | `src/sync/server.js` |
-| Función de Netlify | `netlify/functions/sync.mjs` |
+| Servidor local HTTP | `scripts/server-onprem.mjs` |
 | Interfaz | `src/ui/syncController.js` |
 | Tests (4 PC convergen; el servidor no ve datos) | `tests/sync.test.js` |
 
