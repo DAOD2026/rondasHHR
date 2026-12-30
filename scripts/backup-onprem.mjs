@@ -16,9 +16,9 @@ import { createFsBlobStore } from './fs-blob-store.mjs';
 
 /**
  * Ejecuta el respaldo completo de disco local a disco de respaldos.
- * @param {{dataDir: string, backupDir: string, namespace?: string, now?: Date}} o
+ * @param {{dataDir: string, backupDir: string, namespace?: string, now?: number}} o
  */
-export async function runOnPremBackup({ dataDir, backupDir, namespace = '', now = new Date() }) {
+export async function runOnPremBackup({ dataDir, backupDir, namespace = '', now = Date.now() }) {
   const srcDir = resolve(dataDir);
   const dstDir = resolve(backupDir);
   if (srcDir === dstDir) throw new Error('BACKUP_DIR debe ser un directorio distinto de DATA_DIR.');
