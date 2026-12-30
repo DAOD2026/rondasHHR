@@ -95,21 +95,21 @@ async function signedIn() {
   return { w, A, secreto, respaldos, tempPassword };
 }
 
-test('sesión: activar, primer ingreso con clave temporal aleatoria + 2FA obligatorio, y cifrado local sin PII en claro', async () => {
+test('sesión: activar, primer ingreso con RUT sin DV + 2FA obligatorio, y cifrado local sin PII en claro', async () => {
   const w = await world();
   const A = w.pc();
   A.store.saveSyncConfig({ encKey: w.keys.encKey, token: w.keys.token });
   const { tempPassword } = await A.session.activate({ rut: RUT, nombre: 'Dra. Admin', rol: 'medico' });
-  assert.match(tempPassword, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
+  assert.equal(tempPassword, '31234565');
   assert.equal(A.session.on, true);
 
-  // Un PC nuevo NO entra con el RUT; entra con la clave temporal aleatoria, crea su clave personal y activa 2FA.
+  // Un PC nuevo entra con el RUT sin dígito verificador, crea su clave personal y activa 2FA.
   const B = w.pc();
-  await assert.rejects(B.session.login(RUT, '31234565'), /incorrectos/);
+  await assert.rejects(B.session.login(RUT, 'otra-clave'), /incorrectos/);
   const r = await B.session.login('31234565-k', tempPassword);
   assert.deepEqual(r, { status: 'change', nombre: 'Dra. Admin' });
   assert.equal(B.reloadTab(), null, 'sin clave nueva ni 2FA, la sesión de la pestaña no se guarda');
-  await assert.rejects(B.session.changePassword(tempPassword), /distinta/, 'no se puede reutilizar la clave temporal');
+  await assert.rejects(B.session.changePassword('A31234565#'), /no puede contener tu RUT/, 'no se puede reutilizar el RUT');
   const ch = await B.session.changePassword('Ojo#2026');
   assert.deepEqual(ch, { status: 'setup_2fa', nombre: 'Dra. Admin' });
   assert.equal(B.reloadTab(), null, 'sin confirmar 2FA, la sesión aún no se completa');

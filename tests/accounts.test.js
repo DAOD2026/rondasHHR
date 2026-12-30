@@ -14,7 +14,7 @@ import {
 } from '../src/sync/accountCrypto.js';
 import {
   passwordProblem,
-  generateTempPassword,
+  initialPasswordForRut,
   INITIAL_PASSWORD_HOURS,
   accountRut,
   newUserId,
@@ -43,12 +43,11 @@ const unknownRut = (i) => {
 };
 
 describe('reglas de cuentas', () => {
-  test('clave temporal aleatoria (12 h); reglas de la clave nueva (prohíbe incluir el RUT)', () => {
+  test('clave inicial es RUT sin dígito verificador (12 h); reglas de la clave nueva (prohíbe incluir el RUT)', () => {
     assert.equal(INITIAL_PASSWORD_HOURS, 12);
-    const t1 = generateTempPassword();
-    const t2 = generateTempPassword();
-    assert.match(t1, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
-    assert.notEqual(t1, t2);
+    assert.equal(initialPasswordForRut('31.234.565-K'), '31234565');
+    assert.equal(initialPasswordForRut('012.345.678-5'), '12345678');
+    assert.equal(initialPasswordForRut('31.234.565-1'), '', 'RUT inválido no genera clave inicial');
     assert.equal(accountRut('31234565k'), '31234565-K');
     assert.equal(accountRut('31.234.565-1'), '', 'RUT con dígito verificador inválido');
     assert.match(passwordProblem('Ab1#'), /8 caracteres/);
@@ -120,7 +119,7 @@ async function setup() {
   /** Clave temporal aleatoria usada al crear cada cuenta en la prueba (por RUT canónico). */
   const tempPasswords = new Map();
   /** Datos de una cuenta nueva con clave temporal aleatoria, calculados como en el PC. */
-  const newAccount = async ({ rut, nombre, rol, admin = false, complemento, uid, password = generateTempPassword() }) => {
+  const newAccount = async ({ rut, nombre, rol, admin = false, complemento, uid, password = initialPasswordForRut(rut) }) => {
     tempPasswords.set(accountRut(rut), password);
     return {
       id: uid,
@@ -208,9 +207,10 @@ describe('servidor de cuentas', () => {
     assert.equal(legacy.status, 401);
     assert.equal(legacy.body.code, 'sesion_invalida');
 
-    // Primer ingreso con la clave temporal aleatoria (el RUT sin dígito verificador NO sirve).
+    // Primer ingreso con el RUT sin dígito verificador.
     const adminTemp = env.tempPasswords.get(accountRut(ADMIN_RUT));
-    assert.equal((await env.login(ADMIN_RUT, '31234565')).status, 401);
+    assert.equal(adminTemp, '31234565');
+    assert.equal((await env.login(ADMIN_RUT, 'clave-mala')).status, 401);
     const r = await env.login('31234565-k', adminTemp);
     assert.equal(r.status, 200);
     const u = r.body.usuario;
@@ -294,7 +294,7 @@ describe('servidor de cuentas', () => {
     const env = await activated();
     const uid = newUserId();
     const { body: prep } = await env.call('cuentas/preparar', { token: env.adminToken, body: { id: uid } });
-    const admTemp = generateTempPassword();
+    const admTemp = initialPasswordForRut('11.111.111-1');
     const acc = await env.newAccount({
       rut: '11.111.111-1',
       nombre: 'Ana Admisión',
@@ -350,7 +350,7 @@ describe('servidor de cuentas', () => {
     const env = await activated();
     const uid = newUserId();
     const { body: prep } = await env.call('cuentas/preparar', { token: env.adminToken, body: { id: uid } });
-    const temp1 = generateTempPassword();
+    const temp1 = initialPasswordForRut('11.111.111-1');
     await env.call('cuentas/crear', {
       token: env.adminToken,
       body: await env.newAccount({
@@ -373,7 +373,7 @@ describe('servidor de cuentas', () => {
     assert.equal((await env.call('cuentas/preparar', { token: adminTok, body: { id: newUserId(), existente: true } })).status, 400);
     const again = await env.call('cuentas/preparar', { token: adminTok, body: { id: uid, existente: true } });
     assert.equal(again.body.complemento, prep.complemento);
-    const temp2 = generateTempPassword();
+    const temp2 = 'TempReset#2';
     const c = await credentialsFor({
       password: temp2,
       teamKeyB64: env.keys.encKey,
@@ -461,7 +461,7 @@ test('recuperar un administrador con la contraseña del equipo (script de operac
     credentialsFor({ password, teamKeyB64: env.keys.encKey, uid, complemento, iterations: ITER });
   // La cuenta existente vuelve a una clave temporal aleatoria, sin 2FA y como administradora activa.
   assert.equal((await env.login(ADMIN_RUT, 'Olvidada1')).status, 401);
-  const tAdmin = generateTempPassword();
+  const tAdmin = initialPasswordForRut(ADMIN_RUT);
   const r = await accounts.recoverAdmin({ rut: ADMIN_RUT, credentials: creds(tAdmin) });
   assert.deepEqual(r, { uid: env.adminId, creada: false });
   const back = await env.login(ADMIN_RUT, tAdmin, { raw: true });
@@ -471,7 +471,7 @@ test('recuperar un administrador con la contraseña del equipo (script de operac
   assert.equal(back.body.usuario.debeConfigurar2fa, true);
   assert.equal(back.body.usuario.admin, true);
   // Un RUT sin cuenta: se crea (con nombre) como administrador.
-  const tNew = generateTempPassword();
+  const tNew = initialPasswordForRut('22.222.222-2');
   await assert.rejects(accounts.recoverAdmin({ rut: '11.111.111-1', credentials: creds(tNew) }), /nombre/);
   const n = await accounts.recoverAdmin({
     rut: '11.111.111-1',
@@ -519,7 +519,7 @@ async function raw(env, path, { method = 'POST', body, headers = {} } = {}) {
 async function addUser(env, { rut, rol = 'medico', admin = false, password, skip2fa = false }) {
   const uid = newUserId();
   const { body: prep } = await env.call('cuentas/preparar', { token: env.adminToken, body: { id: uid } });
-  const temp = generateTempPassword();
+  const temp = initialPasswordForRut(rut);
   const acc = await env.newAccount({ rut, nombre: 'Persona Prueba', rol, admin, complemento: prep.complemento, uid, password: temp });
   const created = await env.call('cuentas/crear', { token: env.adminToken, body: acc });
   assert.equal(created.status, 200, JSON.stringify(created.body));
@@ -1231,7 +1231,7 @@ describe('servidor de cuentas: escrituras simultáneas en una cuenta', () => {
     for (let i = 0; i < 2; i++) {
       const uid = newUserId();
       const { body: prep } = await env.call('cuentas/preparar', { token: env.adminToken, body: { id: uid } });
-      const temp = generateTempPassword();
+      const temp = initialPasswordForRut(RUT);
       temps.push(temp);
       accounts.push(
         await env.newAccount({ rut: RUT, nombre: 'Persona ' + i, rol: 'medico', complemento: prep.complemento, uid, password: temp }),

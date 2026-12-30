@@ -435,7 +435,7 @@ export function createAccountsController(ctx, { vault } = {}) {
   async function confirmActivate(p) {
     const ok = await uiConfirm({
       title: 'Activar cuentas de usuario',
-      message: `Desde ahora, en todos los PC se entrará con RUT, clave y Google Authenticator, y la contraseña del equipo dejará de servir para sincronizar.\n\nTu cuenta de administrador: ${formatRut(p.rut)}. Se generará una clave temporal aleatoria de un solo uso (vence en ${INITIAL_PASSWORD_HOURS} horas); al entrar te pedirá crear tu clave personal y escanear el código QR.\n\nGuarda la contraseña del equipo: sigue siendo la llave de respaldo de los datos.`,
+      message: `Desde ahora, en todos los PC se entrará con RUT y clave personal, y la contraseña del equipo dejará de servir para sincronizar.\n\nTu cuenta de administrador: ${formatRut(p.rut)}. La clave inicial será tu RUT sin dígito verificador (vence en ${INITIAL_PASSWORD_HOURS} horas); al entrar te pedirá crear tu clave personal.\n\nGuarda la contraseña del equipo: sigue siendo la llave de respaldo de los datos.`,
       tone: 'warn',
       okLabel: 'Activar',
     });
@@ -444,7 +444,7 @@ export function createAccountsController(ctx, { vault } = {}) {
       const { tempPassword } = await session.activate(p);
       await uiCopy({
         title: 'Cuentas activadas',
-        message: `Copia o anota esta clave temporal de un solo uso para entrar con tu RUT (${formatRut(p.rut)}). Vence en ${INITIAL_PASSWORD_HOURS} horas y no se volverá a mostrar:`,
+        message: `Entra con tu RUT (${formatRut(p.rut)}) y como clave inicial tu RUT sin dígito verificador (${tempPassword}). Vence en ${INITIAL_PASSWORD_HOURS} horas:`,
         copyText: tempPassword,
         tone: 'ok',
         okLabel: 'Ya la guardé, continuar',
