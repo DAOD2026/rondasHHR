@@ -12,6 +12,7 @@ import {
   decryptBackupBytes,
 } from '../core/backupCrypto.js';
 import { fmtSize } from '../core/attachments.js';
+import { can, PERMISSIONS } from '../core/permissions.js';
 import { utf8 } from '../lib/sha256.js';
 import { $, download, toast } from './dom.js';
 import { uiAlert, uiConfirm } from './modal.js';

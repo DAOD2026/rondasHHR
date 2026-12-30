@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { openApp, tab, fillPatient } from './helpers.js';
+import { openApp, fillPatient } from './helpers.js';
 
 /**
  * Lo que anuncia un lector de pantalla: el árbol de accesibilidad (roles,

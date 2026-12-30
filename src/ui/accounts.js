@@ -6,7 +6,7 @@
  */
 import { nameParts } from '../core/names.js';
 import { ESPECIALIDAD } from '../config/catalogs.js';
-import { accountRut, passwordProblem, PASSWORD_RULES } from '../core/accounts.js';
+import { passwordProblem, PASSWORD_RULES } from '../core/accounts.js';
 import { rolLabel, makeMedico } from '../core/catalog.js';
 import { formatRut, rutKey } from '../core/format.js';
 import { blankRecord } from '../core/record.js';
