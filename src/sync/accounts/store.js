@@ -138,6 +138,21 @@ export function createAccountStore({ store, now, randId, rutHashOf }) {
     /** Activa las cuentas (lo último al crear el primer administrador). @param {number} t */
     markActive: (t) => store.setJSON(K.config, { activas: true, creado: t }),
 
+    /**
+     * Activa las cuentas de forma atómica (solo si nadie las activó antes).
+     * @param {number} t
+     * @returns {Promise<boolean>}
+     */
+    async markActiveOnce(t) {
+      return (await store.setJSON(K.config, { activas: true, creado: t }, { onlyIfNew: true })).modified;
+    },
+
+    /** Elimina una cuenta y su índice por RUT (rollback ante carrera en inicialización). @param {Cuenta} u */
+    async deleteAccount(u) {
+      await store.delete(K.user(u.id));
+      await store.delete(K.rut(u.rutHash));
+    },
+
     /** Cierra todas las sesiones abiertas de una cuenta. @param {string} uid @param {string} motivo */
     async closeSessionsOf(uid, motivo) {
       const t = now();

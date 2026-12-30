@@ -18,9 +18,7 @@ sudo useradd --system --no-create-home --shell /usr/sbin/nologin rondas-hhr
 sudo node /opt/rondas-hhr/scripts/init-onprem.mjs \
   --env /etc/rondas-hhr.env \
   --data-dir /var/lib/hhr-rondas \
-  --backup-dir /var/backups/hhr-rondas \
-  --admin-rut 31.234.565-K \
-  --admin-nombre "Nombre Apellido"
+  --backup-dir /var/backups/hhr-rondas
 sudo chown -R rondas-hhr:rondas-hhr /var/lib/hhr-rondas /var/backups/hhr-rondas
 sudo chown root:rondas-hhr /etc/rondas-hhr.env
 ```
@@ -30,7 +28,7 @@ El asistente `scripts/init-onprem.mjs` (sin contraseña de equipo en el navegado
 2. Genera la llave de cifrado en reposo (`TEAM_ENC_KEY`) y los secretos del servidor (`ACCOUNTS_SERVER_SECRET`, `TOTP_ENC_KEY`, `SYNC_TOKEN_SHA256`), todos distintos entre sí.
 3. Escribe `/etc/rondas-hhr.env` con permisos `640` (usa `--force` si deseas sobrescribir uno existente) y deja `REQUIRE_2FA=off` por defecto.
 4. Ejecuta la verificación de conformidad de almacenamiento (`--check-store`).
-5. Crea de inmediato el **primer administrador** y activa las cuentas: al abrir la URL del hospital, la pantalla pide directamente **RUT y clave** (clave inicial = RUT sin dígito verificador).
+5. Al abrir la URL del hospital por primera vez, el navegador muestra la pantalla única **«Crear primer administrador»** (RUT, nombre y clave personal). Una vez creado, la pantalla se cierra permanentemente y el sitio pide **RUT y clave** *(opcionalmente TI también puede pre-crearlo por consola con `--admin-rut` y `--admin-nombre`)*.
 
 ### Configuración manual equivalente
 

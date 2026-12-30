@@ -456,6 +456,19 @@
       <input id="loginPass" type="password" autocomplete="current-password">
       <button type="submit" class="btn p" id="loginGo">Entrar</button>
     </form>
+    <form id="initForm" hidden autocomplete="off">
+      <p class="muted">Servidor nuevo listo. Crea la cuenta del primer administrador para empezar.</p>
+      <label class="l" for="initRut">RUT</label>
+      <input id="initRut" spellcheck="false" placeholder="12.345.678-9">
+      <label class="l" for="initNombre">Nombre completo</label>
+      <input id="initNombre" autocomplete="name" placeholder="Ej: Dra. María González">
+      <label class="l" for="initPass">Clave personal</label>
+      <input id="initPass" type="password" autocomplete="new-password" aria-describedby="initRules">
+      <label class="l" for="initPass2">Repite la clave</label>
+      <input id="initPass2" type="password" autocomplete="new-password">
+      <p class="hint" id="initRules">Al menos 8 caracteres, con una mayúscula, un número y un símbolo (por ejemplo ! ? # . -).</p>
+      <button type="submit" class="btn p" id="initGo">Crear administrador y entrar</button>
+    </form>
     <form id="pwForm" hidden autocomplete="off">
       <p class="muted" id="pwHint">Es tu primer ingreso: crea tu clave personal.</p>
       <label class="l" for="pwNew">Clave nueva</label>

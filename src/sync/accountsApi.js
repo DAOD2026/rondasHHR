@@ -76,8 +76,12 @@ export function createAccountsApi({ baseUrl = '/api/cuentas', fetchFn = globalTh
   }
 
   return {
-    /** @returns {Promise<{activas: boolean}>} */
+    /** @returns {Promise<{activas: boolean, primerInicio?: boolean}>} */
     estado: () => call('estado'),
+    /** @param {string} id @returns {Promise<{complemento: string, teamEncKey: string}>} */
+    prepararInicial: (id) => call('preparar_inicial', { body: { id } }),
+    /** @param {object} usuario @returns {Promise<{ok: true}>} */
+    inicializar: (usuario) => call('inicializar', { body: { usuario } }),
     /** @param {string} rut @returns {Promise<{sal: string, iter: number}>} */
     sal: (rut) => call('sal', { body: { rut } }),
     /** @param {string} rut @param {string} acceso @returns {Promise<RespuestaEntrar>} */

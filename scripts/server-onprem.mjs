@@ -102,6 +102,7 @@ export function createOnPremHandlers({ store, env = process.env }) {
     secret: hex(env.ACCOUNTS_SERVER_SECRET),
     teamSecret: hex(env.SYNC_TOKEN_SHA256),
     totpSecret: hex(env.TOTP_ENC_KEY),
+    teamEncKey: (env.TEAM_ENC_KEY || '').trim(),
     // En servidor local del hospital el 2FA es opcional por defecto (configurable: off | admin | all).
     require2fa: env.REQUIRE_2FA ?? 'off',
     log: (entry) => console.log(JSON.stringify({ fn: 'cuentas', ...entry })),

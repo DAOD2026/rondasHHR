@@ -374,3 +374,36 @@ test('permisos: una administrativa ve las atenciones sin editarlas, hace el ingr
 
   await Promise.all([ca.close(), cb.close(), cc.close()]);
 });
+
+test('primer inicio web: un servidor local nuevo permite crear el primer administrador desde el navegador', async ({ browser }) => {
+  const [ca, cb] = await Promise.all([browser.newContext(), browser.newContext()]);
+  const [A, B] = await Promise.all([ca.newPage(), cb.newPage()]);
+  await A.goto('/');
+  const resetRes = await A.request.post('/__test__/reset', { data: { firstRun: true, require2fa: 'off' } });
+  expect(resetRes.ok()).toBe(true);
+  await A.reload();
+
+  // Aparece directamente la pantalla «Crear primer administrador».
+  await expect(A.locator('#loginDlg')).toBeVisible({ timeout: 20_000 });
+  await expect(A.locator('#loginTitle')).toHaveText('Crear primer administrador');
+  await expect(A.locator('#initForm')).toBeVisible();
+  await A.locator('#initRut').fill(RUT);
+  await A.locator('#initNombre').fill('Dra. Primer Inicio');
+  await A.locator('#initPass').fill('Rondas#2026');
+  await A.locator('#initPass2').fill('Rondas#2026');
+  await A.locator('#initGo').click();
+
+  // Entra directamente como administradora y sincroniza sin pedir 2FA ni clave de equipo.
+  await expect(A.locator('#loginDlg')).toBeHidden({ timeout: 20_000 });
+  await expect(A.locator('#userChip')).toContainText('Dra. Primer Inicio');
+  await expect(A.locator('#syncBadge')).toHaveText('Sincronizado', { timeout: 20_000 });
+  await ajustes(A, 'Administración');
+  await expect(A.locator('#usersCard')).toBeVisible();
+
+  // En otro PC ya nunca aparece «Crear primer administrador», solo el ingreso normal.
+  await B.goto('/');
+  await expect(B.locator('#loginTitle')).toHaveText('Ingresar', { timeout: 20_000 });
+  await expect(B.locator('#initForm')).toBeHidden();
+  await expect(B.locator('#loginForm')).toBeVisible();
+  await Promise.all([ca.close(), cb.close()]);
+});

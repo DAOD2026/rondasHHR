@@ -22,16 +22,16 @@ El servidor local está en `scripts/server-onprem.mjs` y usa **solo módulos est
 
 ### 2. Instalación rápida en un solo comando (sin contraseña de equipo)
 
-Genera todos los secretos, crea las carpetas, escribe `/etc/rondas-hhr.env` con permisos `640`, verifica el almacenamiento y **crea de inmediato el primer administrador** en un solo paso:
+Genera todos los secretos, crea las carpetas, escribe `/etc/rondas-hhr.env` con permisos `640` y verifica el almacenamiento en un solo paso:
 
 ```bash
 sudo node scripts/init-onprem.mjs \
   --env /etc/rondas-hhr.env \
   --data-dir /var/lib/hhr-rondas \
-  --backup-dir /var/backups/hhr-rondas \
-  --admin-rut 31.234.565-K \
-  --admin-nombre "Nombre Apellido"
+  --backup-dir /var/backups/hhr-rondas
 ```
+
+*(Opcional: si TI prefiere pre-crear el primer administrador desde consola, puede agregar `--admin-rut` y `--admin-nombre`. Si no los pasa, el primer administrador se crea directamente desde el navegador al abrir la app por primera vez.)*
 
 Nadie vuelve a ver ni copiar contraseñas de equipo: el asistente deja listas estas variables en `/etc/rondas-hhr.env`:
 
@@ -67,9 +67,8 @@ Nadie vuelve a ver ni copiar contraseñas de equipo: el asistente deja listas es
    ```
 5. **Primer ingreso desde un PC del hospital:**
    - Abre la URL HTTPS interna del hospital (ej. `https://rondas.hospitalhangaroa.local`).
-   - Aparecerá directamente la pantalla de inicio de sesión con **RUT y clave** (sin contraseña de equipo).
-   - **Clave inicial de cualquier usuario (incluido el primer administrador):** es su **RUT sin dígito verificador ni puntos** (ej. para `31.234.565-K`, la clave inicial es `31234565`). Vence en 12 horas y al primer ingreso obliga a crear una clave personal.
-   - En **Ajustes → Administración → Usuarios**, el administrador crea las cuentas del resto del equipo.
+   - La primera vez aparecerá la pantalla **«Crear primer administrador»**: ingresa tu RUT, nombre completo y clave personal para entrar directo como administrador (una vez creada, esa pantalla se desactiva automáticamente y la URL pide **RUT y clave**).
+   - En **Ajustes → Administración → Usuarios**, el administrador crea las cuentas del resto del equipo. **Clave inicial de cada nuevo usuario:** su **RUT sin dígito verificador ni puntos** (vence en 12 horas y al primer ingreso obliga a crear una clave personal).
 6. **Respaldo diario automático (`cron`):**
    ```bash
    DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/backup-onprem.mjs

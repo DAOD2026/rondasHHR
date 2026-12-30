@@ -6,7 +6,7 @@
  */
 import { nameParts } from '../core/names.js';
 import { ESPECIALIDAD } from '../config/catalogs.js';
-import { passwordProblem, PASSWORD_RULES } from '../core/accounts.js';
+import { accountRut, passwordProblem, PASSWORD_RULES } from '../core/accounts.js';
 import { rolLabel, makeMedico } from '../core/catalog.js';
 import { formatRut, rutKey } from '../core/format.js';
 import { blankRecord } from '../core/record.js';
@@ -26,10 +26,11 @@ import { TOPICS } from './events.js';
 const SESSION_KEY = `${ESPECIALIDAD.prefijo}sesion_cuenta_v1`;
 const LOCK_MINUTES = [5, 10, 15, 30, 60];
 
-/** @typedef {'login' | 'change' | 'totp' | 'totpSetup' | 'totpCodes'} LoginStep */
+/** @typedef {'login' | 'init' | 'change' | 'totp' | 'totpSetup' | 'totpCodes'} LoginStep */
 
 const STEP_TITLES = Object.freeze({
   login: 'Ingresar',
+  init: 'Crear primer administrador',
   change: 'Crea tu clave',
   totp: 'Verificación en 2 pasos',
   totpSetup: 'Activar Google Authenticator',
@@ -115,7 +116,8 @@ export function createAccountsController(ctx, { vault } = {}) {
   );
 
   function focusStep() {
-    if (ui.step === 'change') $('#pwNew').focus();
+    if (ui.step === 'init') $('#initRut').focus();
+    else if (ui.step === 'change') $('#pwNew').focus();
     else if (ui.step === 'totp') $('#totpCode').focus();
     else if (ui.step === 'totpSetup') $('#totpSetupCode').focus();
     else if (ui.step === 'totpCodes') $('#totpCodesDone').focus();
@@ -131,6 +133,17 @@ export function createAccountsController(ctx, { vault } = {}) {
     root.classList.add('locked');
     setStep(ui.step === 'change' && session.pendingChange ? 'change' : 'login');
     $('#loginErr').textContent = message;
+    if (!dlg.open) showGuarded(dlg);
+    focusStep();
+  }
+
+  /** Abre la pantalla única de creación del primer administrador en un servidor nuevo. */
+  function showFirstAdmin() {
+    if (!usable()) return;
+    ui.showing = true;
+    ui.overlay = false;
+    root.classList.add('locked');
+    setStep('init');
     if (!dlg.open) showGuarded(dlg);
     focusStep();
   }
@@ -160,19 +173,20 @@ export function createAccountsController(ctx, { vault } = {}) {
   function setStep(step) {
     ui.step = step;
     $('#loginForm').hidden = step !== 'login';
+    $('#initForm').hidden = step !== 'init';
     $('#pwForm').hidden = step !== 'change';
     $('#totpForm').hidden = step !== 'totp';
     $('#totpSetupForm').hidden = step !== 'totpSetup';
     $('#totpCodesForm').hidden = step !== 'totpCodes';
     $('#loginFirst').hidden = step !== 'login';
-    $('#loginPractice').hidden = step !== 'login';
+    $('#loginPractice').hidden = step !== 'login' && step !== 'init';
     $('#loginTitle').textContent = STEP_TITLES[step];
     $('#loginErr').textContent = '';
   }
 
   /** @param {boolean} on @param {string} [label] */
   async function busy(on, label) {
-    for (const id of /** @type {const} */ (['#loginGo', '#pwGo', '#totpGo', '#totpSetupGo'])) {
+    for (const id of /** @type {const} */ (['#loginGo', '#initGo', '#pwGo', '#totpGo', '#totpSetupGo'])) {
       const b = $(id);
       b.disabled = on;
       if (on && label) b.dataset.label ||= b.textContent || '';
@@ -238,6 +252,38 @@ export function createAccountsController(ctx, { vault } = {}) {
     const wasOverlay = ui.overlay;
     finish();
     notifyAfterLogin(r, wasOverlay);
+  }
+
+  /** Valida los campos del formulario de creación del primer administrador. */
+  function readInitForm() {
+    const rut = accountRut($('#initRut').value);
+    if (!rut) return { error: 'RUT inválido (revisa el dígito verificador).' };
+    const nombre = $('#initNombre').value.trim();
+    if (nombre.length < 3) return { error: 'Escribe tu nombre completo.' };
+    const pass = $('#initPass').value;
+    const problem = passwordProblem(pass, { rut });
+    if (problem) return { error: problem };
+    if (pass !== $('#initPass2').value) return { error: 'Las claves no coinciden.' };
+    return { rut, nombre, pass };
+  }
+
+  /** @param {SubmitEvent} e */
+  async function submitInit(e) {
+    e.preventDefault();
+    const data = readInitForm();
+    if ('error' in data) return ($('#loginErr').textContent = data.error);
+    $('#loginErr').textContent = '';
+    await busy(true, 'Creando administrador…');
+    try {
+      const r = await session.setupFirstAdmin({ rut: data.rut, nombre: data.nombre, rol: 'medico', password: data.pass });
+      $('#initPass').value = '';
+      $('#initPass2').value = '';
+      await handleLoginResult(r);
+    } catch (x) {
+      $('#loginErr').textContent = errorMessage(x);
+    } finally {
+      await busy(false);
+    }
   }
 
   /** @param {SubmitEvent} e */
@@ -536,6 +582,7 @@ export function createAccountsController(ctx, { vault } = {}) {
 
   function init() {
     $('#pwRules').textContent = PASSWORD_RULES;
+    $('#initRules').textContent = PASSWORD_RULES;
     setHtml($('#acctLockMin'), html`${LOCK_MINUTES.map((m) => html`<option value="${m}">${m} min sin uso</option>`)}`);
     $('#acctLockMin').addEventListener('change', (/** @type {Event} */ e) =>
       ctx.persist(() => store.saveSessionLockMinutes(Number(/** @type {HTMLSelectElement} */ (e.target).value))),
@@ -544,6 +591,7 @@ export function createAccountsController(ctx, { vault } = {}) {
     $('#acct2fa').addEventListener('click', manage2fa);
     $('#acctLogout').addEventListener('click', /** @returns {undefined} */ () => void logout('salir'));
     $('#loginForm').addEventListener('submit', submitLogin);
+    $('#initForm').addEventListener('submit', submitInit);
     $('#pwForm').addEventListener('submit', submitChange);
     $('#totpForm').addEventListener('submit', submitTotp);
     $('#totpBack').addEventListener('click', () => {
@@ -575,9 +623,10 @@ export function createAccountsController(ctx, { vault } = {}) {
     render();
     void api
       .estado()
-      .then(({ activas }) => {
+      .then(({ activas, primerInicio }) => {
         if (activas) session.markOn();
         if (activas && !session.user && !ui.showing) show();
+        else if (!activas && primerInicio && !session.user && !ui.showing) showFirstAdmin();
         ctx.emit(TOPICS.CUENTA);
         render();
       })
