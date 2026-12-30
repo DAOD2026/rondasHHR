@@ -55,5 +55,11 @@ export function createLock(ctx) {
   }
   render();
 
-  return { lock, render };
+  return {
+    lock,
+    render,
+    get state() {
+      return { locked: st.locked };
+    },
+  };
 }

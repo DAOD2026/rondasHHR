@@ -136,7 +136,9 @@ export function createContext(store, templateB64) {
     /** Aplica los permisos de la sesión a la interfaz (lo asigna main.js; ver permissionsView.js). */
     applyPermissions: /** @type {() => void} */ (() => {}),
     /** Bloqueo por inactividad de la sesión (lo asigna lock.js). */
-    lock: /** @type {{lock: (o?: {broadcast?: boolean, reason?: 'bloqueo' | 'inactividad'}) => void, render: () => void} | null} */ (null),
+    lock: /** @type {{lock: (o?: {broadcast?: boolean, reason?: 'bloqueo' | 'inactividad'}) => void, render: () => void, state: {locked: boolean}} | null} */ (
+      null
+    ),
     /** Ficha abierta en la pestaña Pacientes (null: la lista). @type {string | null} */
     openPatientId: null,
     /** Sexo elegido en el formulario de Ingreso. */
