@@ -134,35 +134,22 @@ test('especialidad activa: #especialidad/ apunta a la carpeta elegida y falla fu
   const dir = (/** @type {string} */ id) => fileURLToPath(new URL(`../src/specialties/${id}/`, import.meta.url));
   // Sin build (Node, tsc, ESLint), package.json apunta a oftalmología.
   assert.deepEqual(pkg.imports, { '#especialidad/*': './src/specialties/oftalmologia/*' });
-  assert.equal(specialtyFile('orl', '#especialidad/config.js'), join(dir('orl'), 'config.js'));
+  assert.equal(specialtyFile('oftalmologia', '#especialidad/config.js'), join(dir('oftalmologia'), 'config.js'));
   assert.equal(specialtyFile('oftalmologia', '#especialidad/plantilla.pdf'), join(dir('oftalmologia'), 'plantilla.pdf'));
-  // Plantilla PDF opcional: una especialidad sin ella recibe una vacía.
-  assert.equal(specialtyFile('orl', '#especialidad/plantilla.pdf'), null);
-  assert.throws(() => specialtyFile('orl', '#especialidad/no-existe.js'), /La especialidad "orl" no tiene no-existe\.js/);
+  assert.throws(() => specialtyFile('oftalmologia', '#especialidad/no-existe.js'), /La especialidad "oftalmologia" no tiene no-existe\.js/);
   assert.throws(() => specialtyFile('noexiste', '#especialidad/config.js'), /La especialidad "noexiste" no tiene config\.js/);
-  assert.throws(() => specialtyFile('orl', '#especialidad/../oftalmologia/config.js'), /sale de la carpeta/);
-  // En el build, el error detiene la compilación (antes, un import que no se redirigía caía en silencio en oftalmología).
+  assert.throws(() => specialtyFile('oftalmologia', '#especialidad/../activa/config.js'), /sale de la carpeta/);
+  // En el build, el error detiene la compilación.
   await assert.rejects(
     build({
       stdin: { contents: "export * from '#especialidad/no-existe.js';", resolveDir: dir('activa') },
       bundle: true,
       write: false,
       logLevel: 'silent',
-      plugins: [especialidadPlugin('orl')],
+      plugins: [especialidadPlugin('oftalmologia')],
     }),
     /no tiene no-existe\.js/,
   );
-});
-
-test('el build de otra especialidad (orl) usa su formulario y no incluye plantillas PDF', async () => {
-  const before = process.env.ESPECIALIDAD;
-  process.env.ESPECIALIDAD = 'orl';
-  try {
-    const html = await buildHtml();
-    assert.ok(html.includes('id="otoscopia_od"'), 'formulario de ORL');
-    assert.ok(!html.includes('JVBERi0'), 'sin plantillas PDF (ORL dibuja su PDF desde cero)');
-  } finally {
-    if (before === undefined) delete process.env.ESPECIALIDAD;
-    else process.env.ESPECIALIDAD = before;
-  }
+  const html = await buildHtml();
+  assert.ok(html.includes('id="od_pio"'), 'formulario de oftalmología');
 });

@@ -2,7 +2,7 @@
 
 > Generado por `npm run deps -- --write` (scripts/deps.mjs). La prueba `tests/deps.test.js` falla si aparece un ciclo, una dependencia entre capas no permitida o un paquete externo sin documentar.
 
-Estado: **0 ciclos**, **0 dependencias no permitidas**, 150 módulos.
+Estado: **0 ciclos**, **0 dependencias no permitidas**, 139 módulos.
 
 ## Capas y qué puede usar cada una
 
@@ -36,9 +36,9 @@ flowchart TD
   main -->|1| specialties
   main -->|6| storage
   main -->|29| ui
-  specialties -->|10| config
-  specialties -->|32| core
-  specialties -->|4| lib
+  specialties -->|5| config
+  specialties -->|15| core
+  specialties -->|2| lib
   storage -->|1| config
   storage -->|10| core
   storage -->|2| lib
@@ -61,7 +61,6 @@ Pocos y con versión fija en `package.json` (sin `^` ni `~`). Dependabot propone
 
 | Paquete | Versión | Tipo | Para qué | Dónde |
 |---|---|---|---|---|
-| `@netlify/blobs` | 11.1.9 | servidor | Almacén del servidor: sincronización, cuentas, registro de accesos y respaldos. | Solo en el servidor (funciones de Netlify) y en los scripts de operación. |
 | `@playwright/test` | 1.65.1 | desarrollo y build | Pruebas de punta a punta (e2e/) y medir la app en un navegador real (npm run perf). | Solo en desarrollo y en la integración continua; nunca va dentro de la app. |
 | `esbuild` | 0.25.10 | desarrollo y build | Empaquetar la app en un solo archivo HTML. | Solo al construir (scripts/build.mjs). |
 | `eslint` | 10.15.0 | desarrollo y build | Revisión del código (npm run lint) e informe de calidad (npm run calidad). | Solo en desarrollo y en la integración continua; nunca va dentro de la app. |
@@ -79,19 +78,19 @@ Para cada módulo: cuántos módulos usa (→) y cuántos lo usan (←).
 
 ### lib/ (6)
 
-`lib/async.js` →0 ←2 · `lib/qr.js` →1 ←1 · `lib/sha256.js` →0 ←20 · `lib/totp.js` →1 ←2 · `lib/xlsx.js` →1 ←8 · `lib/zip.js` →0 ←4
+`lib/async.js` →0 ←2 · `lib/qr.js` →1 ←1 · `lib/sha256.js` →0 ←20 · `lib/totp.js` →1 ←2 · `lib/xlsx.js` →1 ←6 · `lib/zip.js` →0 ←4
 
 ### config/ (2)
 
-`config/catalogs.js` →1 ←37 · `config/gesCatalog.js` →0 ←2
+`config/catalogs.js` →1 ←32 · `config/gesCatalog.js` →0 ←2
 
-### specialties/ (28)
+### specialties/ (18)
 
-`specialties/activa/config.js` →1 ←10 · `specialties/activa/gesPlantilla.js` →1 ←1 · `specialties/activa/index.js` →1 ←8 · `specialties/activa/ipdPlantilla.js` →1 ←1 · `specialties/activa/plantilla.js` →1 ←1 · `specialties/activa/recetaPlantilla.js` →1 ←2 · `specialties/activa/validacion.js` →1 ←1 · `specialties/contrato.js` →1 ←0 · `specialties/oftalmologia/clinica.js` →1 ←6 · `specialties/oftalmologia/config.js` →0 ←8 · `specialties/oftalmologia/ejemplos.js` →0 ←1 · `specialties/oftalmologia/estadistica.js` →5 ←3 · `specialties/oftalmologia/index.js` →9 ←1 · `specialties/oftalmologia/nota.js` →5 ←1 · `specialties/oftalmologia/pdf.js` →7 ←1 · `specialties/oftalmologia/reportes.js` →6 ←1 · `specialties/oftalmologia/seudonimizacion.js` →8 ←1 · `specialties/oftalmologia/validacion.js` →2 ←2 · `specialties/orl/clinica.js` →1 ←6 · `specialties/orl/config.js` →0 ←7 · `specialties/orl/ejemplos.js` →0 ←1 · `specialties/orl/estadistica.js` →6 ←2 · `specialties/orl/index.js` →9 ←0 · `specialties/orl/nota.js` →5 ←1 · `specialties/orl/pdf.js` →8 ←1 · `specialties/orl/reportes.js` →6 ←1 · `specialties/orl/seudonimizacion.js` →8 ←1 · `specialties/orl/validacion.js` →2 ←1
+`specialties/activa/config.js` →1 ←10 · `specialties/activa/gesPlantilla.js` →1 ←1 · `specialties/activa/index.js` →1 ←8 · `specialties/activa/ipdPlantilla.js` →1 ←1 · `specialties/activa/plantilla.js` →1 ←1 · `specialties/activa/recetaPlantilla.js` →1 ←2 · `specialties/activa/validacion.js` →1 ←1 · `specialties/contrato.js` →1 ←0 · `specialties/oftalmologia/clinica.js` →1 ←6 · `specialties/oftalmologia/config.js` →0 ←8 · `specialties/oftalmologia/ejemplos.js` →0 ←1 · `specialties/oftalmologia/estadistica.js` →5 ←3 · `specialties/oftalmologia/index.js` →9 ←1 · `specialties/oftalmologia/nota.js` →5 ←1 · `specialties/oftalmologia/pdf.js` →7 ←1 · `specialties/oftalmologia/reportes.js` →6 ←1 · `specialties/oftalmologia/seudonimizacion.js` →8 ←1 · `specialties/oftalmologia/validacion.js` →2 ←2
 
-### core/ (37)
+### core/ (36)
 
-`core/accessLog.js` →0 ←1 · `core/accounts.js` →1 ←10 · `core/arsop.js` →2 ←4 · `core/attachments.js` →3 ←7 · `core/audit.js` →2 ←8 · `core/auditAlerts.js` →0 ←1 · `core/backup.js` →10 ←1 · `core/backupCrypto.js` →3 ←1 · `core/catalog.js` →6 ←10 · `core/clinicalForms.js` →1 ←5 · `core/clock.js` →0 ←14 · `core/compat.js` →0 ←3 · `core/consent.js` →1 ←8 · `core/demo.js` →4 ←1 · `core/errlog.js` →1 ←1 · `core/estadistica.js` →2 ←3 · `core/fhir.js` →8 ←2 · `core/fields.js` →1 ←12 · `core/format.js` →0 ←51 · `core/ges.js` →3 ←3 · `core/guards.js` →0 ←9 · `core/ipd.js` →5 ←1 · `core/lifecycle.js` →6 ←9 · `core/merge.js` →6 ←7 · `core/migrations.js` →4 ←4 · `core/names.js` →0 ←20 · `core/patient.js` →6 ←19 · `core/patientDossier.js` →9 ←1 · `core/pdfAnexos.js` →1 ←1 · `core/pdfTexto.js` →1 ←2 · `core/permissions.js` →0 ←9 · `core/pin.js` →2 ←2 · `core/privacy.js` →0 ←2 · `core/pseudonym.js` →3 ←5 · `core/receta.js` →4 ←1 · `core/record.js` →8 ←29 · `core/serverBackup.js` →1 ←1
+`core/accessLog.js` →0 ←1 · `core/accounts.js` →1 ←10 · `core/arsop.js` →2 ←4 · `core/attachments.js` →3 ←7 · `core/audit.js` →2 ←8 · `core/auditAlerts.js` →0 ←1 · `core/backup.js` →10 ←1 · `core/backupCrypto.js` →3 ←1 · `core/catalog.js` →6 ←10 · `core/clinicalForms.js` →1 ←5 · `core/clock.js` →0 ←14 · `core/compat.js` →0 ←3 · `core/consent.js` →1 ←6 · `core/demo.js` →4 ←1 · `core/errlog.js` →1 ←1 · `core/fhir.js` →8 ←2 · `core/fields.js` →1 ←12 · `core/format.js` →0 ←45 · `core/ges.js` →3 ←3 · `core/guards.js` →0 ←9 · `core/ipd.js` →5 ←1 · `core/lifecycle.js` →6 ←7 · `core/merge.js` →6 ←7 · `core/migrations.js` →4 ←4 · `core/names.js` →0 ←20 · `core/patient.js` →6 ←19 · `core/patientDossier.js` →9 ←1 · `core/pdfAnexos.js` →1 ←1 · `core/pdfTexto.js` →1 ←1 · `core/permissions.js` →0 ←9 · `core/pin.js` →2 ←2 · `core/privacy.js` →0 ←2 · `core/pseudonym.js` →3 ←4 · `core/receta.js` →4 ←1 · `core/record.js` →8 ←25 · `core/serverBackup.js` →1 ←1
 
 ### app/ (2)
 

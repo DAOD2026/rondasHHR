@@ -22,6 +22,7 @@ export interface ElementosPorId {
   '#addendaHint': HTMLElement;
   '#addendaList': HTMLElement;
   '#addendaTitle': HTMLElement;
+  '#adminAdv': HTMLDetailsElement;
   '#aj-admin': HTMLElement;
   '#aj-datos': HTMLElement;
   '#aj-equipo': HTMLElement;
@@ -119,6 +120,8 @@ export interface ElementosPorId {
   '#consentimiento_procedimiento': HTMLInputElement;
   '#consentimiento_representante': HTMLInputElement;
   '#cxBox': HTMLElement;
+  '#datosAdv': HTMLDetailsElement;
+  '#diagnosticos_acciones_otros': HTMLInputElement;
   '#diagnosticos_otros': HTMLInputElement;
   '#dlg': HTMLDialogElement;
   '#dlgBody': HTMLElement;
@@ -224,6 +227,7 @@ export interface ElementosPorId {
   '#main': HTMLElement;
   '#medAdd': HTMLButtonElement;
   '#medCount': HTMLElement;
+  '#medGoUsers': HTMLButtonElement;
   '#medHint': HTMLElement;
   '#medList': HTMLElement;
   '#medicoSel': HTMLSelectElement;
@@ -246,6 +250,14 @@ export interface ElementosPorId {
   '#naPatient': HTMLElement;
   '#naTitle': HTMLElement;
   '#newAttDlg': HTMLDialogElement;
+  '#od_av': HTMLInputElement;
+  '#od_avcc': HTMLInputElement;
+  '#od_hallazgos': HTMLTextAreaElement;
+  '#od_pio': HTMLInputElement;
+  '#oi_av': HTMLInputElement;
+  '#oi_avcc': HTMLInputElement;
+  '#oi_hallazgos': HTMLTextAreaElement;
+  '#oi_pio': HTMLInputElement;
   '#opAdd': HTMLButtonElement;
   '#opCount': HTMLElement;
   '#opList': HTMLElement;
@@ -357,6 +369,7 @@ export interface ElementosPorId {
   '#tab-t-reg': HTMLButtonElement;
   '#tbName': HTMLElement;
   '#tbState': HTMLElement;
+  '#test_schirmer_detalle': HTMLInputElement;
   '#toast': HTMLElement;
   '#totpBack': HTMLButtonElement;
   '#totpCode': HTMLInputElement;

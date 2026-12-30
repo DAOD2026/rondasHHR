@@ -20,9 +20,18 @@ El servidor local está en `scripts/server-onprem.mjs` y usa **solo módulos est
 - **Proxy inverso con HTTPS** (Nginx o Caddy con certificado TLS interno): los navegadores exigen HTTPS para WebCrypto y modo offline fuera de `localhost`.
 - Dos directorios persistentes: `DATA_DIR` (datos cifrados) y `BACKUP_DIR` (respaldos diarios, idealmente en otro disco o NAS).
 
-### 2. Qué se necesita configurar (variables de entorno)
+### 2. Instalación rápida en un solo comando
 
-Crea un archivo `/etc/rondas-hhr.env` (permisos `640`, legible solo por el usuario del servicio):
+Puedes generar todos los secretos, crear las carpetas, escribir `/etc/rondas-hhr.env` con permisos `640` y verificar el almacenamiento en un solo paso:
+
+```bash
+sudo node scripts/init-onprem.mjs \
+  --env /etc/rondas-hhr.env \
+  --data-dir /var/lib/hhr-rondas \
+  --backup-dir /var/backups/hhr-rondas
+```
+
+El asistente genera la contraseña del equipo (guárdala en lugar seguro) y deja listas estas variables en `/etc/rondas-hhr.env`:
 
 | Variable | Obligatoria | Descripción |
 |---|---|---|
@@ -30,34 +39,35 @@ Crea un archivo `/etc/rondas-hhr.env` (permisos `640`, legible solo por el usuar
 | `PORT` | No | Puerto TCP (por defecto `8080`). |
 | `DATA_DIR` | Sí | Directorio donde se guardan los bloques cifrados (ej. `/var/lib/hhr-rondas`). |
 | `BACKUP_DIR` | Sí (para respaldo) | Directorio separado para respaldos diarios (ej. `/var/backups/hhr-rondas`). |
-| `SYNC_TOKEN_SHA256` | Sí | Huella SHA-256 de la contraseña del equipo (se genera en **Ajustes → Sincronización → Generar**). |
-| `ACCOUNTS_SERVER_SECRET` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios (`openssl rand -hex 32`), distinto de `SYNC_TOKEN_SHA256`. |
-| `TOTP_ENC_KEY` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios (`openssl rand -hex 32`), distinto de los anteriores. |
+| `SYNC_TOKEN_SHA256` | Sí | Huella SHA-256 de la contraseña del equipo (generada por `scripts/init-onprem.mjs` o en **Ajustes → Sincronización**). |
+| `ACCOUNTS_SERVER_SECRET` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios, distinto de `SYNC_TOKEN_SHA256`. |
+| `TOTP_ENC_KEY` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios, distinto de los anteriores. |
 | `REQUIRE_2FA` | No | Política de Google Authenticator: `off` (**por defecto en servidor local: opcional**), `admin` (solo administradores) o `all` (todos). |
 
 > Si falta `ACCOUNTS_SERVER_SECRET` o `TOTP_ENC_KEY`, o si coinciden entre sí o con `SYNC_TOKEN_SHA256`, el servidor responde `503` en cuentas por seguridad.
 
 ### 3. Puesta en marcha paso a paso
 
-1. **Verifica el almacenamiento en disco:**
+1. **Construye `dist/`** (una sola vez por versión, o descárgalo desde GitHub Releases):
    ```bash
-   DATA_DIR=/var/lib/hhr-rondas node scripts/server-onprem.mjs --check-store
+   npm ci && npm run build
    ```
-2. **Inicia el servidor** (en producción, mediante `systemd`; ver [docs/DESPLIEGUE_LOCAL.md](docs/DESPLIEGUE_LOCAL.md)):
+2. **Inicializa secretos y carpetas** con `scripts/init-onprem.mjs` (o crea `/etc/rondas-hhr.env` a mano).
+3. **Inicia el servidor** (en producción, mediante `systemd`; ver [docs/DESPLIEGUE_LOCAL.md](docs/DESPLIEGUE_LOCAL.md)):
    ```bash
    set -a && . /etc/rondas-hhr.env && set +a
    node scripts/server-onprem.mjs
    ```
-3. **Comprueba salud del servicio:**
+4. **Comprueba salud del servicio:**
    ```bash
    curl -s http://127.0.0.1:8080/health
    ```
-4. **Primera configuración desde un PC del hospital:**
+5. **Primera configuración desde un PC del hospital:**
    - Abre la URL HTTPS interna del hospital (ej. `https://rondas.hospitalhangaroa.local`).
-   - Ve a **Ajustes → Sincronización → Generar → Activar**, copia el valor de `SYNC_TOKEN_SHA256` a `/etc/rondas-hhr.env` y reinicia el servicio.
-   - Activa **Cuentas de usuario** indicando el RUT y nombre del primer administrador.
+   - Ve a **Ajustes → Sincronización → Unirme a un equipo** y pega la contraseña generada por `scripts/init-onprem.mjs`.
+   - En **Ajustes → Administración → Cuentas de usuario**, activa cuentas indicando el RUT y nombre del primer administrador.
    - **Clave inicial de cualquier usuario:** es su **RUT sin dígito verificador ni puntos** (ej. para `31.234.565-K`, la clave inicial es `31234565`). Vence en 12 horas y al primer ingreso obliga a crear una clave personal.
-5. **Respaldo diario automático (`cron`):**
+6. **Respaldo diario automático (`cron`):**
    ```bash
    DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/backup-onprem.mjs
    ```
@@ -125,11 +135,12 @@ src/
   specialties/  definición de oftalmología (plantillas, diagnósticos, notas, reportes)
   ui/           vistas y controladores
 scripts/
+  init-onprem.mjs     asistente de instalación local (secretos, .env, carpetas y chequeo)
   server-onprem.mjs   servidor local del hospital (estático + /api/sync + /api/cuentas + /health)
   fs-blob-store.mjs   almacenamiento atómico en disco (DATA_DIR)
   backup-onprem.mjs   respaldo diario en disco (cron / systemd)
-  restore-backup.mjs  restauración de respaldos (disco local o Netlify)
-  recover-admin.mjs   recuperación de administrador (disco local o Netlify)
+  restore-backup.mjs  restauración de respaldos desde disco local
+  recover-admin.mjs   recuperación de administrador en disco local
   build.mjs           empaquetado de dist/
 docs/           DESPLIEGUE_LOCAL.md, OPERACION.md, ARQUITECTURA.md, MODELO_DATOS.md, SINCRONIZACION.md
 ```

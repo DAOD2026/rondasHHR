@@ -58,8 +58,9 @@ test('M-06: cierre clínico inmutable, adenda firmada, conciliación Eloísa, fi
   await expect(page.locator('#regList')).not.toContainText('Paciente Volcada Eloisa');
   await page.locator('#regEloisa').click();
 
-  // En Ajustes → Datos: purga controlada con 0 días descarga Acta de Purga y conserva la pendiente.
+  // En Ajustes → Datos → Opciones avanzadas: purga controlada con 0 días descarga Acta de Purga y conserva la pendiente.
   await ajustes(page, 'Datos');
+  await page.locator('#datosAdv > summary').click();
   await page.locator('#purgeOp').selectOption('Ronda Purga 2026');
   await page.locator('#purgeDays').selectOption('0');
   await expect(page.locator('#purgePreview')).toContainText('1 elegible(s)');

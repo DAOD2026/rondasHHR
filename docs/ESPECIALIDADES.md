@@ -42,12 +42,11 @@ Cada archivo de `activa/` reexporta `#especialidad/<archivo>`, un alias de `pack
 
 ## Agregar una especialidad
 
-`src/specialties/orl/` es el ejemplo mínimo: parte de él, no de oftalmología.
+El piloto de ORL (en la rama `piloto/orl`) es el ejemplo mínimo: parte de él, no de oftalmología.
 
 1. Crea `src/specialties/<id>/` con los archivos de la tabla. La carpeta se llama como `ESPECIALIDAD.id`.
 2. En `config.js` define `ESPECIALIDAD` (`id`, `nombre`, `prefijo` propio, p. ej. `'orl_'`), catálogos, procedimientos, lados (`OJOS`, p. ej. `['OD', 'OI', 'AO']` para oídos), medidas por lado (`MEDIDAS_PROC`, puede ser `[]`) y campos.
 3. Usa las piezas comunes en vez de copiar las de oftalmología:
-   - `core/estadistica.js`: filtro, operativos, edad y grupos etarios, ordenamiento, mediana;
    - `core/pseudonym.js`: códigos, limpieza de textos, generalización de fecha y edad;
    - `core/pdfTexto.js`: ajuste de líneas para dibujar un PDF;
    - `lib/xlsx.js`: tablas para Excel.
@@ -70,11 +69,7 @@ Cada archivo de `activa/` reexporta `#especialidad/<archivo>`, un alias de `pack
 
 ## Piloto ORL (otorrinolaringología)
 
-`src/specialties/orl/` es una especialidad mínima pero real: 6 antecedentes, 4 exámenes solicitados, 8 diagnósticos, 6 procedimientos por oído (OD/OI/AO) y un examen con otoscopía por oído, rinoscopía, orofaringe y audiometría (promedio tonal puro, dB). Tiene validación (audiometría −10 a 120 dB; hipoacusia sin audiometría), nota, Excel (Resumen, Atenciones, Prestaciones), exportación seudonimizada y casos de ejemplo.
-
-- **PDF**: no hay hoja oficial de ORL, así que `orl/pdf.js` dibuja la hoja desde cero con pdf-lib (título, paciente, examen, diagnósticos, plan, firma y pie) y pasa a otra página si no cabe. No tiene `plantilla.pdf`: el build le entrega una plantilla vacía.
-- **CI**: el job `calidad` construye `ESPECIALIDAD=orl` en un directorio temporal y verifica que el HTML tenga el formulario ORL y no el de oftalmología. No se publica en ninguna parte.
-- **Pruebas**: `tests/orl.test.js` (contrato, ids que usa la interfaz, build, validación, nota, estadística, Excel, seudonimización y PDF) y `tests/contrato.test.js` (todas las especialidades).
+El piloto completo de ORL se conserva en la rama **`piloto/orl`** (fuera de `main` hasta que el servicio decida desplegarlo). Incluye una especialidad mínima pero real: 6 antecedentes, 4 exámenes solicitados, 8 diagnósticos, 6 procedimientos por oído (OD/OI/AO) y un examen con otoscopía por oído, rinoscopía, orofaringe y audiometría (promedio tonal puro, dB), con validación, nota, Excel, exportación seudonimizada, PDF generado desde cero y pruebas dedicadas.
 
 ### Qué probó
 
@@ -104,7 +99,7 @@ Supuestos de oftalmología que siguen en la plataforma. ORL los esquiva sin camb
    - `Hoja_Atencion_Oftalmologica.html` en el build y la caché `oftalmo-` de `public/sw.js`.
 
    La sal de `sync/crypto.js` también dice «oftalmo», pero cambiarla invalidaría las claves existentes: se deja.
-7. **Piezas genéricas duplicadas**: `filterRecords`, `operativosOf`, `sortedEntries`, `ageGroupLabels`, `wrapText`… viven en `oftalmologia/` y el contrato exige que cada especialidad las exporte. Este PR las deja en `core/estadistica.js` y `core/pdfTexto.js` (las usa ORL). Migrar oftalmología a ellas cambia los bytes de `dist/` (comprobado), así que queda para un PR que regenere `dist/`; las pruebas golden cuidan que las salidas no cambien. Después, la plataforma podría importarlas directo y sacarlas de `REQUIRED_FUNCTIONS` (`proceduresDone` tampoco lo llama la plataforma).
+7. **Piezas genéricas compartibles**: `filterRecords`, `operativosOf`, `sortedEntries`, `ageGroupLabels` viven en `oftalmologia/` y el contrato exige que cada especialidad las exporte (`core/pdfTexto.js` ya es compartido). Al sumar una segunda especialidad desde `piloto/orl`, conviene centralizarlas en `core/` y sacarlas de `REQUIRED_FUNCTIONS`.
 8. **Pruebas**: en Node, `core/record.js`, `core/merge.js` y `core/audit.js` quedan ligados a la especialidad activa (oftalmología), así que las pruebas de ORL arman sus registros a mano. Una prueba en navegador de ORL necesitaría que `scripts/dev-server.mjs` sirva `dist-<id>/`.
 
 Arreglado en este PR, porque es pequeño y genérico y no entra al paquete de oftalmología:

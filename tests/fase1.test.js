@@ -24,10 +24,6 @@ import { buildNote as oftalmoNote } from '../src/specialties/oftalmologia/nota.j
 import { buildAttentionPdf as oftalmoPdf } from '../src/specialties/oftalmologia/pdf.js';
 import { anonymizeRecords as oftalmoAnon } from '../src/specialties/oftalmologia/seudonimizacion.js';
 import { DEFAULT_PROCS as OFT_PROCS } from '../src/specialties/oftalmologia/config.js';
-import { buildNote as orlNote } from '../src/specialties/orl/nota.js';
-import { buildAttentionPdf as orlPdf } from '../src/specialties/orl/pdf.js';
-import { anonymizeRecords as orlAnon } from '../src/specialties/orl/seudonimizacion.js';
-import { DEFAULT_PROCS as ORL_PROCS } from '../src/specialties/orl/config.js';
 import { loginState } from '../src/core/accounts.js';
 import { CLIENT_EVENTS, newAccountData, accountChanges } from '../src/sync/accounts/validate.js';
 import { EVENT_INFO, sessionRows } from '../src/core/accessLog.js';
@@ -145,12 +141,9 @@ describe('M-06: cierre clínico, adendas fechadas, conciliación Eloísa y purga
     // Nota y PDF en ambas especialidades incluyen las adendas.
     assert.ok(formatAddendaLines(reconciled).length === 2);
     assert.match(oftalmoNote(reconciled, OFT_PROCS), /ADENDAS CLÍNICAS:[\s\S]*campo visual/);
-    assert.match(orlNote(reconciled, ORL_PROCS), /ADENDAS CLÍNICAS:[\s\S]*campo visual/);
     const pdfOft = await oftalmoPdf(TEMPLATE, reconciled, OFT_PROCS);
     assert.ok(pdfOft.overflow.includes('Adendas clínicas'));
     assert.ok(pdfOft.pages >= 2);
-    const pdfOrl = await orlPdf(new Uint8Array(), reconciled, ORL_PROCS);
-    assert.ok(pdfOrl.bytes.length > 500);
   });
 
   test('purgeCandidates nunca incluye pendientes ni anuladas, y buildPurgeCertificate genera SHA-256 verificable y minimizado', () => {
@@ -254,14 +247,9 @@ describe('M-07: hora clínica (Pacific/Easter) y especialidad profesional', () =
     const nOft = oftalmoNote(full, OFT_PROCS);
     assert.match(nOft, /10:35 \(hora Rapa Nui\)/);
     assert.match(nOft, /Oftalmología/);
-    const nOrl = orlNote(full, ORL_PROCS);
-    assert.match(nOrl, /10:35 \(hora Rapa Nui\)/);
-    assert.match(nOrl, /Oftalmología/);
 
     const pOft = await oftalmoPdf(TEMPLATE, full, OFT_PROCS);
     assert.ok(pOft.bytes.length > 500);
-    const pOrl = await orlPdf(new Uint8Array(), full, ORL_PROCS);
-    assert.ok(pOrl.bytes.length > 500);
   });
 
   test('seudonimización y findLeaks protegen el representante del consentimiento', () => {
@@ -275,9 +263,6 @@ describe('M-07: hora clínica (Pacific/Easter) y especialidad profesional', () =
     const outOft = JSON.stringify(resOft.registros);
     assert.equal(outOft.includes('Huki'), false);
     assert.equal(findLeaks(outOft, [rec]).length, 0);
-
-    const resOrl = orlAnon([rec], ORL_PROCS, { secret: 'a'.repeat(64) });
-    assert.equal(findLeaks(JSON.stringify(resOrl.registros), [rec]).length, 0);
 
     const leaks = findLeaks('texto con Matías Huki', [rec]);
     assert.ok(leaks.some((l) => l.tipo === 'Nombre'));
@@ -329,11 +314,8 @@ describe('M-08: consentimiento y rechazo informado (Ley 20.584 Arts. 14–16)', 
     );
 
     assert.match(oftalmoNote(refused, OFT_PROCS), /CONSENTIMIENTO INFORMADO:[\s\S]*Rechazado/);
-    assert.match(orlNote(refused, ORL_PROCS), /CONSENTIMIENTO INFORMADO:[\s\S]*Rechazado/);
     const pOft = await oftalmoPdf(TEMPLATE, refused, OFT_PROCS);
     assert.ok(pOft.overflow.some((s) => s.includes('Consentimiento informado')));
-    const pOrl = await orlPdf(new Uint8Array(), refused, ORL_PROCS);
-    assert.ok(pOrl.bytes.length > 500);
   });
 });
 

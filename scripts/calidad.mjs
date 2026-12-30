@@ -32,7 +32,7 @@ const rel = (/** @type {string} */ f) => f.replace(ROOT + '/', '');
  */
 const TYPED = [
   { config: 'jsconfig.json', label: 'src/', files: ['src/**/*.js'] },
-  { config: 'jsconfig.node.json', label: 'scripts/ y netlify/', files: ['scripts/**/*.mjs', 'netlify/**/*.mjs'] },
+  { config: 'jsconfig.node.json', label: 'scripts/', files: ['scripts/**/*.mjs'] },
   { config: 'jsconfig.sw.json', label: 'public/', files: ['public/**/*.js'] },
 ];
 
@@ -90,7 +90,7 @@ async function scan() {
   const cx = [];
   /** @type {Record<string, number>} */
   const kinds = { relanza: 0, informa: 0, alternativa: 0, 'ignora (con motivo)': 0 };
-  for (const f of await eslint.lintFiles(['src/**/*.js', 'scripts/**/*.mjs', 'netlify/**/*.mjs', 'public/**/*.js'])) {
+  for (const f of await eslint.lintFiles(['src/**/*.js', 'scripts/**/*.mjs', 'public/**/*.js'])) {
     for (const m of f.messages) {
       const where = `${rel(f.filePath)}:${m.line}`;
       if (m.ruleId === 'complexity') cx.push({ n: Number(/complexity of (\d+)/.exec(m.message)?.[1]), where });

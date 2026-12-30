@@ -15,7 +15,7 @@ test('cada especialidad de src/specialties/ cumple el contrato', async () => {
   const ids = readdirSync(dir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && d.name !== 'activa')
     .map((d) => d.name);
-  assert.ok(ids.includes('oftalmologia') && ids.includes('orl'));
+  assert.ok(ids.includes('oftalmologia'));
   for (const id of ids) {
     const mod = await import(new URL(`${id}/index.js`, dir).href);
     const html = readFileSync(new URL(`${id}/formulario.html`, dir), 'utf8');

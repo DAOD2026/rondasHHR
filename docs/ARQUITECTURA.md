@@ -26,7 +26,7 @@ flowchart TD
   SPEC["specialties/activa/ → oftalmologia/<br/>catálogos, clínica, PDF, nota, Excel"]
   STORE["storage/ — repo (IndexedDB) · store (localStorage)"]
   LIB["lib/ — sha256, zip, xlsx"]
-  FN["netlify/functions/ — sync · cuentas · respaldos"]
+  FN["scripts/server-onprem.mjs — sync · cuentas · respaldos"]
   UI --> APP & SYNC & CORE & SPEC & STORE
   APP --> CORE & SPEC
   SYNC --> CORE & LIB

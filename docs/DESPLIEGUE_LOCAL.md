@@ -4,29 +4,35 @@ Guía práctica para Informática del Hospital Hanga Roa (SSMO) para ejecutar **
 
 ## 1. Requisitos
 
-- Servidor Linux con **Node.js ≥ 20** (no requiere instalar paquetes de `npm` en producción: el servidor usa solo módulos estándar de Node y sirve `dist/`).
+- Servidor Linux con **Node.js ≥ 20** (0 dependencias externas en producción: el servidor usa solo módulos estándar de Node y sirve la carpeta `dist/` generada con `npm run build` o descargada desde Releases).
 - **Un solo proceso Node** (no usar modo *cluster*): `scripts/fs-blob-store.mjs` serializa escrituras por clave en memoria. Para los equipos del hospital un proceso sobra.
 - **Proxy inverso con HTTPS** (Nginx o Caddy con certificado TLS interno): los navegadores exigen HTTPS para WebCrypto (`crypto.subtle`) y Service Worker fuera de `localhost`.
 - Dos directorios persistentes:
   - `DATA_DIR` (p. ej. `/var/lib/hhr-rondas`): datos cifrados de sincronización y cuentas.
   - `BACKUP_DIR` (p. ej. `/var/backups/hhr-rondas`, idealmente otro disco o NAS): respaldos diarios.
 
-## 2. Preparar directorios y secretos
+## 2. Instalación rápida en un solo comando (recomendado)
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin rondas-hhr
-sudo mkdir -p /opt/rondas-hhr /var/lib/hhr-rondas /var/backups/hhr-rondas
+sudo node /opt/rondas-hhr/scripts/init-onprem.mjs \
+  --env /etc/rondas-hhr.env \
+  --data-dir /var/lib/hhr-rondas \
+  --backup-dir /var/backups/hhr-rondas
 sudo chown -R rondas-hhr:rondas-hhr /var/lib/hhr-rondas /var/backups/hhr-rondas
+sudo chown root:rondas-hhr /etc/rondas-hhr.env
 ```
 
-Genera los secretos dedicados del servidor (64 caracteres hexadecimales aleatorios cada uno):
+El asistente `scripts/init-onprem.mjs`:
+1. Crea `DATA_DIR` y `BACKUP_DIR`.
+2. Genera una contraseña de equipo aleatoria (100 bits de entropía) y su `SYNC_TOKEN_SHA256`, además de `ACCOUNTS_SERVER_SECRET` y `TOTP_ENC_KEY` (64 hex aleatorios distintos).
+3. Escribe `/etc/rondas-hhr.env` con permisos `640` (usa `--force` si deseas sobrescribir uno existente) y deja `REQUIRE_2FA=off` por defecto.
+4. Ejecuta la verificación de conformidad de almacenamiento (`--check-store`).
+5. Muestra en pantalla la **contraseña del equipo** (una sola vez) para que el administrador la copie en **Ajustes → Sincronización → Unirme a un equipo**.
 
-```bash
-openssl rand -hex 32   # ACCOUNTS_SERVER_SECRET
-openssl rand -hex 32   # TOTP_ENC_KEY
-```
+### Configuración manual equivalente
 
-Crea `/etc/rondas-hhr.env` con permisos `600` (`chown root:rondas-hhr`, `chmod 640`):
+Si prefieres crear `/etc/rondas-hhr.env` a mano (`chown root:rondas-hhr`, `chmod 640`), los valores obligatorios son:
 
 ```env
 HOST=127.0.0.1
@@ -34,7 +40,7 @@ PORT=8080
 DATA_DIR=/var/lib/hhr-rondas
 BACKUP_DIR=/var/backups/hhr-rondas
 
-# Huella SHA-256 generada en la app (Ajustes -> Sincronización -> Generar)
+# Huella SHA-256 de la contraseña del equipo (o generada en Ajustes -> Sincronización -> Generar)
 SYNC_TOKEN_SHA256=<64_hex_de_la_contraseña_del_equipo>
 
 # Obligatorios y distintos entre sí y distintos de SYNC_TOKEN_SHA256 (si faltan, /api/cuentas responde 503)
@@ -48,7 +54,7 @@ TOTP_ENC_KEY=<64_hex_aleatorios_2>
 REQUIRE_2FA=off
 ```
 
-Verifica el almacenamiento antes de abrir el servicio:
+Para comprobar el almacenamiento en cualquier momento:
 
 ```bash
 sudo -u rondas-hhr DATA_DIR=/var/lib/hhr-rondas node /opt/rondas-hhr/scripts/server-onprem.mjs --check-store

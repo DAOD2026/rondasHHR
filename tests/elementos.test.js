@@ -17,9 +17,9 @@ test('elementos: cada id tiene el tipo de su etiqueta', async () => {
   assert.match(text, /'#ing_rut': HTMLInputElement;/);
   assert.match(text, /'#catSeg': HTMLElement;/);
   assert.match(text, /'#i-eye': SVGSymbolElement;/);
-  // Solo los ids de formulario.html que tienen todas las especialidades.
-  assert.equal(ids.has('od_av'), false, 'solo en el formulario de oftalmología');
-  assert.equal(ids.get('motivo_consulta'), 'textarea', 'en el de todas');
+  // Ids del formulario de la especialidad activa (oftalmología).
+  assert.equal(ids.get('od_av'), 'input', 'en el formulario de oftalmología');
+  assert.equal(ids.get('motivo_consulta'), 'textarea', 'en el formulario clínico');
 });
 
 test('elementos: idsOf lee la etiqueta, ignora comentarios y rechaza ids repetidos', () => {

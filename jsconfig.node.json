@@ -5,5 +5,5 @@
     "types": ["node"],
     "maxNodeModuleJsDepth": 0
   },
-  "include": ["scripts/**/*.mjs", "netlify/**/*.mjs", "src/types.d.ts", "src/domain.d.ts"]
+  "include": ["scripts/**/*.mjs", "src/types.d.ts", "src/domain.d.ts"]
 }

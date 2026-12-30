@@ -42,10 +42,6 @@ export const EXTERNAL = Object.freeze({
     uso: 'Llenar la plantilla PDF de la atención y armar el PDF con anexos.',
     donde: 'Va dentro de la app (el build la incluye en el HTML).',
   },
-  '@netlify/blobs': {
-    uso: 'Almacén del servidor: sincronización, cuentas, registro de accesos y respaldos.',
-    donde: 'Solo en el servidor (funciones de Netlify) y en los scripts de operación.',
-  },
   esbuild: { uso: 'Empaquetar la app en un solo archivo HTML.', donde: 'Solo al construir (scripts/build.mjs).' },
   eslint: {
     uso: 'Revisión del código (npm run lint) e informe de calidad (npm run calidad).',
@@ -153,7 +149,7 @@ function findCycles(graph) {
 
 /**
  * Grafo de módulos de src/ (a qué módulos importa cada uno) y paquetes
- * externos usados en src/, netlify/functions/ y scripts/.
+ * externos usados en src/ y scripts/.
  * @param {string} root
  */
 function readImports(root) {
@@ -181,7 +177,7 @@ function readImports(root) {
     }
     graph.set(rel, { deps, lines: code.split('\n').length });
   }
-  for (const dir of ['netlify/functions', 'scripts']) {
+  for (const dir of ['scripts']) {
     for (const f of walk(join(root, dir))) {
       for (const spec of specifiers(readFileSync(f, 'utf8'))) if (!importTarget(root, f, spec)) note(spec, relative(root, f));
     }
@@ -322,7 +318,7 @@ export function exportUsage(root = ROOT) {
   };
   const consumers = [
     ...srcFiles.map((f) => ({ f, into: used })),
-    ...['netlify/functions', 'scripts'].flatMap((d) => walk(join(root, d)).map((f) => ({ f, into: used }))),
+    ...['scripts'].flatMap((d) => walk(join(root, d)).map((f) => ({ f, into: used }))),
     ...['tests', 'e2e'].flatMap((d) => walk(join(root, d)).map((f) => ({ f, into: usedByTests }))),
   ];
   for (const { f, into } of consumers) {

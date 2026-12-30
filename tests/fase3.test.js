@@ -9,8 +9,8 @@ import { memoryBlobStore } from '../src/sync/server.js';
 import { createFsBlobStore } from '../scripts/fs-blob-store.mjs';
 import { createOnPremHandlers, openOnPremStore, readDistCsp, staticHeadersFor } from '../scripts/server-onprem.mjs';
 import { runOnPremBackup } from '../scripts/backup-onprem.mjs';
+import { initOnPrem } from '../scripts/init-onprem.mjs';
 import { DIAGNOSTICOS as OFT_DX, DEFAULT_PROCS as OFT_PROCS } from '../src/specialties/oftalmologia/config.js';
-import { DIAGNOSTICOS as ORL_DX } from '../src/specialties/orl/config.js';
 import { codedDiagnoses, buildFhirBundle, buildPatientFhirCollection, fhirFileName } from '../src/core/fhir.js';
 import { blankRecord, normalizeRecord, voidRecord } from '../src/core/record.js';
 import { closeRecord, addAddendum, markEloisa } from '../src/core/lifecycle.js';
@@ -176,6 +176,17 @@ describe('M-14: Puente de infraestructura 2027 (BlobStore portable, HTTP/REST y 
         await assert.rejects(() => runOnPremBackup({ dataDir: dir, backupDir: dir }), /distinto/);
         const bkp = await runOnPremBackup({ dataDir: dir, backupDir: bkpDir, namespace: 'hhr' });
         assert.equal(bkp.ok, true);
+        // Asistente único de instalación (init-onprem.mjs).
+        const envPath = join(bkpDir, 'rondas-hhr.env');
+        const init = await initOnPrem({ envPath, dataDir: join(bkpDir, 'data'), backupDir: join(bkpDir, 'bak'), require2fa: 'off' });
+        assert.equal(init.ok, true);
+        assert.match(init.syncTokenSha256, /^[0-9a-f]{64}$/);
+        assert.match(init.accountsServerSecret, /^[0-9a-f]{64}$/);
+        assert.match(init.totpEncKey, /^[0-9a-f]{64}$/);
+        assert.notEqual(init.accountsServerSecret, init.syncTokenSha256);
+        assert.notEqual(init.totpEncKey, init.accountsServerSecret);
+        assert.match(readFileSync(envPath, 'utf8'), /REQUIRE_2FA=off/);
+        await assert.rejects(() => initOnPrem({ envPath, dataDir: join(bkpDir, 'data'), backupDir: join(bkpDir, 'bak') }), /ya existe/);
       } finally {
         await rm(bkpDir, { recursive: true, force: true });
       }
@@ -206,8 +217,8 @@ describe('M-15: Paquete documental institucional SSMO en docs/cumplimiento/', ()
 describe('M-16: Codificación CIE-10 y exportación HL7 FHIR Core-CL hacia Eloísa (Ley 21.668)', () => {
   const CIE10_RE = /^[A-TV-Z]\d{2}(?:\.\d{1,2})?$/;
 
-  test('todos los diagnósticos de oftalmología y ORL tienen código CIE-10 válido', () => {
-    for (const d of [...OFT_DX, ...ORL_DX]) {
+  test('todos los diagnósticos de oftalmología tienen código CIE-10 válido', () => {
+    for (const d of OFT_DX) {
       assert.match(d.cie10 || '', CIE10_RE, `CIE-10 inválido en ${d.key}`);
       assert.ok(d.cie10Desc && d.cie10Desc.length >= 4, `falta descripción CIE-10 en ${d.key}`);
     }
@@ -231,11 +242,6 @@ describe('M-16: Codificación CIE-10 y exportación HL7 FHIR Core-CL hacia Eloí
     assert.equal(dx2.length, 1);
     assert.equal(dx2[0].cie10, '');
     assert.equal(dx2[0].label, 'Pterigión nasal grado II');
-
-    // Catálogo ORL también codifica correctamente.
-    const rOrl = normalizeRecord({ ...blankRecord(), checks: { diagnostico_hipoacusia: true } });
-    const dxOrl = codedDiagnoses(rOrl, ORL_DX);
-    assert.equal(dxOrl[0].cie10, 'H91.9');
   });
 
   test('buildFhirBundle genera Bundle Core-CL válido (Composition, Patient, Practitioner, Encounter, Condition CIE-10, Procedure y Consent)', () => {
