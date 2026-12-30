@@ -254,7 +254,7 @@ export function createAccountsController(ctx, { vault } = {}) {
     notifyAfterLogin(r, wasOverlay);
   }
 
-  /** Valida los campos del formulario de creación del primer administrador. */
+  /** Valida los campos del formulario de creación del primer administrador. @returns {{error: string} | {rut: string, nombre: string, pass: string}} */
   function readInitForm() {
     const rut = accountRut($('#initRut').value);
     if (!rut) return { error: 'RUT inválido (revisa el dígito verificador).' };
@@ -271,7 +271,10 @@ export function createAccountsController(ctx, { vault } = {}) {
   async function submitInit(e) {
     e.preventDefault();
     const data = readInitForm();
-    if ('error' in data) return ($('#loginErr').textContent = data.error);
+    if ('error' in data) {
+      $('#loginErr').textContent = data.error;
+      return;
+    }
     $('#loginErr').textContent = '';
     await busy(true, 'Creando administrador…');
     try {
