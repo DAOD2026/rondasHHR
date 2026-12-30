@@ -627,9 +627,12 @@ export function createAccountsController(ctx, { vault } = {}) {
     void api
       .estado()
       .then(({ activas, primerInicio }) => {
-        if (activas) session.markOn();
-        if (activas && !session.user && !ui.showing) show();
-        else if (!activas && primerInicio && !session.user && !ui.showing) showFirstAdmin();
+        if (activas) {
+          session.markOn();
+          if (!session.user && !ui.showing) show();
+        } else if (primerInicio && !session.user && (!ui.showing || ui.step === 'login')) {
+          showFirstAdmin();
+        }
         ctx.emit(TOPICS.CUENTA);
         render();
       })

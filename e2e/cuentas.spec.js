@@ -381,6 +381,8 @@ test('primer inicio web: un servidor local nuevo permite crear el primer adminis
   await A.goto('/');
   const resetRes = await A.request.post('/__test__/reset', { data: { firstRun: true, require2fa: 'off' } });
   expect(resetRes.ok()).toBe(true);
+  // Aunque el navegador guardara cuentas activas de una instalación anterior, al abrir un servidor nuevo cambia a primer inicio.
+  await A.evaluate(() => localStorage.setItem('oft_cuentas_activas_v1', 'true'));
   await A.reload();
 
   // Aparece directamente la pantalla «Crear primer administrador».
