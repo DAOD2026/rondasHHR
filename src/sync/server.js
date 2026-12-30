@@ -337,6 +337,13 @@ export function createSyncHandler({ store, tokenHash: tokenHashOpt, now = Date.n
     /** Sesión de usuario de la solicitud (con cuentas activadas). @type {import('./accounts.js').Autenticado | null} */
     let session = null;
     if (accounts && (await accounts.active())) {
+      if (!accounts.ready) {
+        return fail(
+          503,
+          'no_configurado',
+          accounts.configError || 'Cuentas no configuradas en el servidor (faltan ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY).',
+        );
+      }
       // Con cuentas activadas, la contraseña del equipo ya no sirve para sincronizar.
       const a = await accounts.authenticate(req);
       if ('response' in a) return a.response;

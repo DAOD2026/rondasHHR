@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareSave, buildAdmission, buildPatient, relinkRecord, patientUpdateFromRecord, nonEmpty } from '../src/app/attentions.js';
-import { patientFromRecord, patientIdFor, isAttended, deletePatient, isDeletedPatient } from '../src/core/patient.js';
+import { patientFromRecord, patientIdFor, newPatientId, isAttended, deletePatient, isDeletedPatient } from '../src/core/patient.js';
 import { mergeRecords } from '../src/core/merge.js';
 import { minimalRecord, PROCS } from './fixtures.js';
 
@@ -35,7 +35,7 @@ test('prepareSave: fusiona con lo que otro equipo guardó mientras se editaba', 
 test('prepareSave: agregar el RUT pasa la atención a la ficha de ese RUT, con el cambio FECHADO', () => {
   // Regresión: el vínculo cambiaba sin fecha y la fusión entre equipos podía elegir la ficha anterior.
   const rutPatient = patientFromRecord(minimalRecord('z', { paciente_nombre: 'Rosa T.', paciente_rut: '12.345.678-5' }), 10);
-  const nameId = patientIdFor({ paciente_nombre: 'Rosa' });
+  const nameId = newPatientId();
   const stored = minimalRecord('x2', { paciente_nombre: 'Rosa' }, { updated: NOW - 50 });
   Object.assign(stored, { pacienteId: nameId, ft: { 'f.paciente_nombre': NOW - 50, pacienteId: NOW - 50 } });
   const draft = { ...structuredClone(stored), f: { ...stored.f, paciente_rut: '123456785' } };

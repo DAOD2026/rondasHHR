@@ -42,8 +42,11 @@ function showLockMode(user) {
   $('#lockForgot').textContent = acc ? 'Cerrar sesión (entrar con otra cuenta)' : 'Olvidé el PIN';
 }
 
-/** @param {import('./context.js').AppContext} ctx */
-export function createLock(ctx) {
+/**
+ * @param {import('./context.js').AppContext} ctx
+ * @param {{vault?: ReturnType<import('../storage/pcVault.js').createPcVault>}} [o]
+ */
+export function createLock(ctx, { vault } = {}) {
   const { store } = ctx;
   const st = {
     // isLockConfig ya validó la forma de lo guardado.
@@ -128,7 +131,9 @@ export function createLock(ctx) {
     $('#lockGo').disabled = true;
     await nextFrame(); // deja dibujar el botón deshabilitado (la verificación tarda ~0,3 s)
     const accounts = session();
-    const ok = accounts ? await accounts.verifyPassword($('#lockPin').value) : verifyPin(st.config, $('#lockPin').value);
+    const pin = $('#lockPin').value;
+    const ok = accounts ? await accounts.verifyPassword(pin) : verifyPin(st.config, pin);
+    if (ok && !accounts && vault?.state === 'locked') await vault.unlockWithPin(pin);
     $('#lockGo').disabled = false;
     if (ok) return unlock();
     failed();
@@ -146,13 +151,16 @@ export function createLock(ctx) {
     $('#lockRecoverGo').disabled = true;
     await nextFrame();
     const ok = verifyRecovery(st.config, code) || (await ctx.sync?.verifyTeamPassword?.(code));
+    if (ok && vault?.state === 'locked') {
+      await vault.unlockWithRecovery({ code, teamKeyB64: store.loadSyncConfig()?.encKey });
+    }
     $('#lockRecoverGo').disabled = false;
     if (!ok) {
       failed();
       $('#lockErr').textContent = waitMessage() || 'Código incorrecto.';
       return;
     }
-    removeConfig();
+    await removeConfig();
     unlock();
     toast('PIN quitado. Configura uno nuevo en Ajustes → Bloqueo con PIN.', 6000);
   }
@@ -165,12 +173,13 @@ export function createLock(ctx) {
     render();
     return true;
   }
-  function removeConfig() {
+  async function removeConfig() {
     ctx.persist(() => {
       store.saveLock(null);
       store.saveLockFails({ fails: 0, until: 0 });
     });
     st.config = null;
+    if (vault && !accountMode()) await vault.unprotectPin();
     render();
   }
 
@@ -188,6 +197,7 @@ export function createLock(ctx) {
   function setPin() {
     const minutes = st.config?.minutes;
     let recovery = '';
+    let chosenPin = '';
     openDialog({
       title: st.config ? 'Nuevo PIN' : 'Configurar PIN',
       fields: [
@@ -201,11 +211,15 @@ export function createLock(ctx) {
         const r = createLockConfig(pin, minutes);
         if (!saveConfig(r.lock)) return 'No se pudo guardar';
         recovery = r.recoveryCode;
+        chosenPin = pin;
         return null;
       },
       onClose: (saved) => {
         if (!saved) return;
         st.last = Date.now();
+        if (vault && !accountMode()) {
+          void vault.protectWithPin({ pin: chosenPin, recoveryCode: recovery, teamKeyB64: store.loadSyncConfig()?.encKey });
+        }
         setTimeout(
           () =>
             uiCopy({
@@ -259,7 +273,7 @@ export function createLock(ctx) {
         tone: 'warn',
         okLabel: 'Quitar',
       });
-      if (ok) removeConfig();
+      if (ok) await removeConfig();
     }),
   );
   $('#lockNow').addEventListener('click', () => lock());

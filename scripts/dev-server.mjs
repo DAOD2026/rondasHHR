@@ -19,7 +19,7 @@ import { createAccounts } from '../src/sync/accounts.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const port = Number(process.env.PORT || 8787);
 const secret = (process.env.SYNC_TOKEN_SHA256 || '').toLowerCase();
-const accountsSecret = (process.env.ACCOUNTS_SERVER_SECRET || '').toLowerCase() || secret;
+const accountsSecret = (process.env.ACCOUNTS_SERVER_SECRET || '').toLowerCase();
 const totpSecret = (process.env.TOTP_ENC_KEY || '').toLowerCase();
 /** Sincronización y cuentas sobre el mismo almacén en memoria (como en Netlify). */
 const makeHandlers = () => {

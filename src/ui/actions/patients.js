@@ -30,7 +30,7 @@ import {
   rutOwner,
 } from '../../app/attentions.js';
 import { SEXOS } from '../../config/catalogs.js';
-import { formatRut, isValidRut, todayIso, hospitalDateTime } from '../../core/format.js';
+import { formatRut, isValidRut, todayIso, hospitalDateTime, fmtDate } from '../../core/format.js';
 import { openDialog } from '../dialog.js';
 import { uiConfirm } from '../modal.js';
 import { hasNameParts, NAME_PARTS, refreshNames } from '../../core/names.js';
@@ -99,7 +99,11 @@ export function patientActions(ctx, store) {
       toast('Escribe al menos el nombre o el RUT');
       return null;
     }
-    // Por RUT entre las fichas existentes (aunque la ficha naciera solo con nombre).
+    if (f.paciente_rut && !isValidRut(f.paciente_rut)) {
+      toast('RUT inválido (revisa el dígito verificador)');
+      return null;
+    }
+    // Por RUT válido entre las fichas existentes (sin RUT se asigna un id aleatorio nuevo).
     const pacienteId = resolvePatientId(f, store.loadPatients(), currentId);
     // Sin nombre y con un RUT incompleto (p. ej. «1») no hay con qué identificar la ficha.
     if (!pacienteId) {
@@ -298,10 +302,25 @@ export function patientActions(ctx, store) {
       if (!keep || !drop) return false;
       /** @type {Atencion[]} */
       const recs = ctx.records.filter((/** @type {Atencion} */ r) => r.pacienteId === dropId);
+      const keepCount = ctx.records.filter((/** @type {Atencion} */ r) => r.pacienteId === keepId).length;
+      const describe = (/** @type {Paciente} */ p, /** @type {number} */ n) =>
+        `${patientLabel(p)} (${[
+          p.f.paciente_rut || 'sin RUT',
+          p.f.paciente_fnac ? `nac. ${fmtDate(p.f.paciente_fnac)}` : 'sin fecha nac.',
+          p.f.paciente_sexo ? `sexo ${p.f.paciente_sexo}` : 'sin sexo',
+          `${n} ${n === 1 ? 'atención' : 'atenciones'}`,
+        ].join(' · ')})`;
+      const fnacDiff = Boolean(keep.f.paciente_fnac && drop.f.paciente_fnac && keep.f.paciente_fnac !== drop.f.paciente_fnac);
+      const sexoDiff = Boolean(keep.f.paciente_sexo && drop.f.paciente_sexo && keep.f.paciente_sexo !== drop.f.paciente_sexo);
+      const mismatch =
+        fnacDiff || sexoDiff
+          ? ' Atención: difieren en fecha de nacimiento o sexo; confirma que realmente sean la misma persona.'
+          : '';
       const ok = await uiConfirm({
-        title: 'Unir fichas',
-        message: `Se conservará la ficha de ${patientLabel(keep)}${keep.f.paciente_rut ? ` (${keep.f.paciente_rut})` : ''} y se le pasarán ${recs.length} ${recs.length === 1 ? 'atención' : 'atenciones'} de la otra. Los datos que falten se completan; nada se borra.`,
-        okLabel: 'Unir',
+        title: 'Confirmar unión de fichas',
+        message: `Se conservará: ${describe(keep, keepCount)}. Se unirá y absorberá: ${describe(drop, recs.length)}. Los datos vacíos se completan y las atenciones pasan a la ficha conservada; nada se borra.${mismatch}`,
+        tone: mismatch ? 'warn' : undefined,
+        okLabel: 'Unir fichas',
       });
       if (!ok) return false;
       await ctx.ensureUser();

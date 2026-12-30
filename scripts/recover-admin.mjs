@@ -63,12 +63,18 @@ if (!ok) {
 }
 
 const teamSecret = tokenHash(keys.token);
+const serverSecret = (process.env.ACCOUNTS_SERVER_SECRET || '').trim().toLowerCase();
+const totpSecret = (process.env.TOTP_ENC_KEY || '').trim().toLowerCase();
 const accounts = createAccounts({
   store,
-  secret: (process.env.ACCOUNTS_SERVER_SECRET || '').trim().toLowerCase() || teamSecret,
+  secret: serverSecret,
   teamSecret,
-  totpSecret: (process.env.TOTP_ENC_KEY || '').trim().toLowerCase(),
+  totpSecret,
 });
+if (!accounts.ready) {
+  console.error(accounts.configError);
+  process.exit(1);
+}
 const tempPassword = generateTempPassword();
 const r = await accounts.recoverAdmin({
   rut,

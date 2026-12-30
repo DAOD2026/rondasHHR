@@ -66,7 +66,7 @@ export function createOnPremHandlers({ store, env = process.env }) {
     hex(env[`SYNC_TOKEN_SHA256_${esp.toUpperCase().replace(/-/g, '_')}`] || env.SYNC_TOKEN_SHA256);
   const accounts = createAccounts({
     store,
-    secret: hex(env.ACCOUNTS_SERVER_SECRET) || hex(env.SYNC_TOKEN_SHA256),
+    secret: hex(env.ACCOUNTS_SERVER_SECRET),
     teamSecret: hex(env.SYNC_TOKEN_SHA256),
     totpSecret: hex(env.TOTP_ENC_KEY),
     log: (entry) => console.log(JSON.stringify({ fn: 'cuentas', ...entry })),

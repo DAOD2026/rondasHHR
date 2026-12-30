@@ -10,6 +10,7 @@ import { createRepo } from '../src/storage/repo.js';
 import { memoryStorage } from '../src/storage/store.js';
 import { sealedBackend, sealedStorage, pcKeys, LockedError } from '../src/storage/sealed.js';
 import { createPcVault } from '../src/storage/pcVault.js';
+import { idbDeviceKeyStore } from '../src/storage/deviceKey.js';
 
 const D = new Uint8Array(32).fill(7);
 const OTHER = new Uint8Array(32).fill(9);
@@ -209,4 +210,65 @@ test('motor cifrado: el contenido de un adjunto tiene que ser bytes (no se cifra
   const s = sealedBackend(await idbBackend('s' + Math.random(), new IDBFactory()));
   await s.open(await pcKeys(D));
   await assert.rejects(s.backend.put('adjuntos_datos', { id: 'j1', bytes: 'texto' }), TypeError);
+});
+
+test('cifrado local siempre activo: dispositivo sin cuentas ni PIN, paso a PIN/recuperación y migración a cuentas', async () => {
+  const dbName = 'always_' + Math.random();
+  const factory = new IDBFactory();
+  const base = memoryStorage();
+  const inner = await idbBackend(dbName, factory);
+  await inner.put('pacientes', ficha);
+  const devStore = idbDeviceKeyStore(dbName, factory);
+  const mkVault = (b, s, onOpen) =>
+    createPcVault({ storage: base, name: 'oft_llave_pc_v1', targets: [b, s], deviceKey: devStore, onOpen });
+
+  // 1. Primer arranque sin cuentas ni PIN: cifra de inmediato con llave no extraíble de dispositivo.
+  const b1 = sealedBackend(inner);
+  const s1 = sealedStorage(base, ['oft_borrador_v1']);
+  s1.storage.setItem('oft_borrador_v1', '{"paciente":"Ana Torres"}');
+  const v1 = mkVault(b1, s1);
+  assert.equal(await v1.ensureLocalEncryption(), true);
+  assert.equal(v1.state, 'open');
+  assert.equal(v1.hasDeviceEnvelope, true);
+  assert.equal((await rawText(inner)).includes('Torres'), false, 'IndexedDB quedó cifrado sin cuentas ni PIN');
+  assert.match(base.getItem('oft_borrador_v1'), /^enc1:/, 'localStorage quedó cifrado');
+
+  // 2. Recarga en modo dispositivo: abre sola usando la llave no extraíble en IndexedDB.
+  const b2 = sealedBackend(inner, { locked: true });
+  const s2 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
+  const v2 = mkVault(b2, s2);
+  assert.equal(v2.hasDeviceEnvelope, true);
+  assert.equal(await v2.ensureLocalEncryption(), true);
+  assert.deepEqual(await b2.backend.getAll('pacientes'), [ficha]);
+
+  // 3. Activar PIN: elimina el estuche de dispositivo y la llave de dispositivo; al recargar exige PIN.
+  await v2.protectWithPin({ pin: '4821', recoveryCode: 'ABCD-EFGH-2345', teamKeyB64: K1 });
+  assert.equal(v2.hasDeviceEnvelope, false);
+  assert.equal(await devStore.get(), null);
+  const b3 = sealedBackend(inner, { locked: true });
+  const s3 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
+  const v3 = mkVault(b3, s3);
+  assert.equal(await v3.ensureLocalEncryption(), false, 'con PIN no se abre sola');
+  assert.equal(await v3.unlockWithPin('0000'), false);
+  assert.equal(await v3.unlockWithPin('4821'), true);
+  assert.deepEqual(await b3.backend.getAll('pacientes'), [ficha]);
+
+  // 4. Recuperación con código o clave del equipo y quitar PIN (sigue cifrado con dispositivo).
+  const b4 = sealedBackend(inner, { locked: true });
+  const s4 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
+  const v4 = mkVault(b4, s4);
+  assert.equal(await v4.unlockWithRecovery({ code: 'XXXX-XXXX-XXXX' }), false);
+  assert.equal(await v4.unlockWithRecovery({ code: 'abcd-efgh-2345' }), true);
+  await v4.unprotectPin();
+  assert.equal(v4.hasDeviceEnvelope, true);
+  assert.ok(await devStore.get());
+
+  // 5. Activar cuentas desde modo dispositivo: hereda D, quita estuche de dispositivo y exige cuenta/equipo.
+  const b5 = sealedBackend(inner, { locked: true });
+  const s5 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
+  const v5 = mkVault(b5, s5);
+  await v5.unlockOnline({ teamKeyB64: K1, uid: 'uA', local: LOCAL_A });
+  assert.equal(v5.hasDeviceEnvelope, false);
+  assert.equal(await devStore.get(), null);
+  assert.deepEqual(await b5.backend.getAll('pacientes'), [ficha]);
 });

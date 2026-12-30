@@ -54,29 +54,37 @@ const deriveAesKey = (source, label) =>
 const cleanHexSecret = (v) => (typeof v === 'string' && HEX64.test(v) ? v : '');
 
 /**
- * Normaliza secretos de servidor: acepta un string (legado: `SYNC_TOKEN_SHA256`) o
- * secretos separados (M-12): `secret` (`ACCOUNTS_SERVER_SECRET`), `teamSecret`
- * (`SYNC_TOKEN_SHA256`, solo para activar cuentas) y `totpSecret` (`TOTP_ENC_KEY`).
+ * Valida los secretos del servidor: exige secretos dedicados y distintos entre sí
+ * (`ACCOUNTS_SERVER_SECRET` y `TOTP_ENC_KEY`) y distintos de `SYNC_TOKEN_SHA256`.
+ * Si falta alguno o coinciden, `ready` queda en false y el servidor responde 503.
  * @param {string | undefined | {secret?: string, teamSecret?: string, totpSecret?: string}} input
  */
 function resolveSecretConfig(input) {
-  if (typeof input === 'string' || input === undefined) {
-    const s = cleanHexSecret(input);
-    return { key: s, team: s, totp: s, fallbackTotp: '', separated: false, totpSeparated: false };
+  const obj = typeof input === 'object' && input !== null ? input : {};
+  const team = cleanHexSecret(obj.teamSecret);
+  const dedicated = cleanHexSecret(obj.secret);
+  const dedicatedTotp = cleanHexSecret(obj.totpSecret);
+  const invalid = (/** @type {string} */ error) => ({
+    key: '',
+    team,
+    totp: '',
+    separated: false,
+    totpSeparated: false,
+    error,
+  });
+  if (!dedicated || !dedicatedTotp) {
+    return invalid('Cuentas no configuradas en el servidor (faltan ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY).');
   }
-  const team = cleanHexSecret(input.teamSecret);
-  const dedicated = cleanHexSecret(input.secret);
-  const key = dedicated || team;
-  const dedicatedTotp = cleanHexSecret(input.totpSecret);
-  const totp = dedicatedTotp || key;
-  const fallbackTotp = dedicatedTotp && key && dedicatedTotp !== key ? key : '';
+  if (dedicated === dedicatedTotp || (team && (dedicated === team || dedicatedTotp === team))) {
+    return invalid('ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY deben ser distintos entre sí y distintos de SYNC_TOKEN_SHA256.');
+  }
   return {
-    key,
-    team: team || key,
-    totp,
-    fallbackTotp,
-    separated: Boolean(dedicated && dedicated !== team),
-    totpSeparated: Boolean(dedicatedTotp && dedicatedTotp !== key),
+    key: dedicated,
+    team,
+    totp: dedicatedTotp,
+    separated: true,
+    totpSeparated: true,
+    error: '',
   };
 }
 
@@ -93,15 +101,13 @@ export function createSecrets(input) {
   const mac = (label, value) => toHex(hmacSha256(key, `${label}:${value}`));
   /** Huella del RUT (índice de cuentas). @param {unknown} rut */
   const rutHashOf = (rut) => mac('rut', accountRut(rut)).slice(0, 40);
-  /** Llave AES-GCM principal para secretos TOTP (usa TOTP_ENC_KEY si está configurada). @type {Promise<CryptoKey> | null} */
+  /** Llave AES-GCM para secretos TOTP (usa TOTP_ENC_KEY dedicada). @type {Promise<CryptoKey> | null} */
   let totpKeyPromise = null;
   const totpKey = () => (totpKeyPromise ||= deriveAesKey(cfg.totp, 'totp-cifrado-v1'));
-  /** Llave anterior (para descifrar secretos TOTP creados antes de separar TOTP_ENC_KEY). @type {Promise<CryptoKey> | null} */
-  let fallbackTotpKeyPromise = null;
-  const fallbackTotpKey = () => (cfg.fallbackTotp ? (fallbackTotpKeyPromise ||= deriveAesKey(cfg.fallbackTotp, 'totp-cifrado-v1')) : null);
 
   return {
     ready,
+    error: cfg.error,
     separated: cfg.separated,
     totpSeparated: cfg.totpSeparated,
     rutHashOf,
@@ -121,17 +127,9 @@ export function createSecrets(input) {
       return encryptPayload(await totpKey(), `totp-srv:${uid}`, 1, { s: secretB32 });
     },
 
-    /** Descifra el secreto TOTP guardado en el almacén (compatible con TOTP previos a separar TOTP_ENC_KEY). @param {string} uid @param {{iv: string, ct: string}} sealed */
+    /** Descifra el secreto TOTP guardado en el almacén. @param {string} uid @param {{iv: string, ct: string}} sealed */
     async decryptTotpSecret(uid, sealed) {
-      /** @type {unknown} */
-      let out;
-      try {
-        out = await decryptPayload(await totpKey(), `totp-srv:${uid}`, 1, sealed);
-      } catch (e) {
-        const fb = fallbackTotpKey();
-        if (!fb) throw e;
-        out = await decryptPayload(await fb, `totp-srv:${uid}`, 1, sealed);
-      }
+      const out = await decryptPayload(await totpKey(), `totp-srv:${uid}`, 1, sealed);
       if (!isObject(out) || typeof out.s !== 'string' || !out.s) throw new Error('Secreto TOTP dañado');
       return out.s;
     },

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   patientIdFor,
+  newPatientId,
   patientFromRecord,
   normalizePatient,
   missingPatients,
@@ -20,13 +21,17 @@ import { mergeRecords, stampChanges } from '../src/core/merge.js';
 import { minimalRecord } from './fixtures.js';
 import { buildBackup, parseBackup, mergeBackup } from '../src/core/backup.js';
 
-test('id de paciente determinista: por RUT (sin importar formato) o por nombre', () => {
+test('id de paciente: determinista solo por RUT válido; sin RUT usa id aleatorio (nunca derivado del nombre)', () => {
   const a = patientIdFor({ paciente_rut: '12.345.678-5', paciente_nombre: 'Ana' });
   assert.match(a, /^p_[0-9a-z]{10}$/);
   assert.equal(patientIdFor({ paciente_rut: '123456785', paciente_nombre: 'Otro nombre' }), a, 'el RUT manda');
-  assert.equal(patientIdFor({ paciente_nombre: 'José  PÉREZ' }), patientIdFor({ paciente_nombre: 'jose perez' }));
-  assert.notEqual(patientIdFor({ paciente_nombre: 'Ana' }), a);
+  assert.equal(patientIdFor({ paciente_rut: '12.345.678-4', paciente_nombre: 'Ana' }), null, 'RUT inválido no genera id');
+  assert.equal(patientIdFor({ paciente_nombre: 'José  PÉREZ' }), null, 'sin RUT no se deriva del nombre');
   assert.equal(patientIdFor({}), null);
+  const r1 = newPatientId();
+  const r2 = newPatientId();
+  assert.match(r1, /^p_[0-9a-z]{10}$/);
+  assert.notEqual(r1, r2, 'dos homónimos sin RUT obtienen ids distintos');
 });
 
 test('migración v4: cada atención antigua queda vinculada a su paciente', () => {
@@ -102,8 +107,8 @@ test('respaldo: incluye las fichas y al importar se fusionan campo a campo', () 
 const ficha = (id, f, at = 10) =>
   normalizePatient({ id, created: at, updated: at, f, ft: Object.fromEntries(Object.keys(f).map((k) => ['f.' + k, at])) });
 
-test('resolvePatientId: se encuentra al paciente por su RUT aunque su ficha naciera solo con nombre', () => {
-  const porNombre = ficha(patientIdFor({ paciente_nombre: 'Rosa Paredes' }), {
+test('resolvePatientId: se encuentra al paciente por su RUT aunque su ficha naciera solo con nombre; homónimos sin RUT no colisionan', () => {
+  const porNombre = ficha(newPatientId(), {
     paciente_nombre: 'Rosa Paredes',
     paciente_rut: '12.345.678-5',
   });
@@ -114,6 +119,15 @@ test('resolvePatientId: se encuentra al paciente por su RUT aunque su ficha naci
   assert.equal(resolvePatientId({ paciente_rut: '10.000.013-K', paciente_nombre: 'X' }, pats, porNombre.id), porNombre.id);
   // Sin coincidencias: id derivado (ficha nueva).
   assert.equal(resolvePatientId({ paciente_rut: '10.000.013-K' }, pats), patientIdFor({ paciente_rut: '10.000.013-K' }));
+  // Dos homónimos sin RUT obtienen ids aleatorios distintos y se detectan como posibles duplicados para confirmación manual.
+  const h1 = resolvePatientId({ paciente_nombre: 'Juan Pérez' }, []);
+  const h2 = resolvePatientId({ paciente_nombre: 'Juan Pérez' }, [ficha(h1, { paciente_nombre: 'Juan Pérez' })]);
+  assert.match(h1, /^p_[0-9a-z]{10}$/);
+  assert.match(h2, /^p_[0-9a-z]{10}$/);
+  assert.notEqual(h1, h2, 'dos homónimos sin RUT nunca comparten ficha automáticamente');
+  assert.equal(findDuplicatePairs([ficha(h1, { paciente_nombre: 'Juan Pérez' }), ficha(h2, { paciente_nombre: 'Juan Pérez' })]).length, 1);
+  // RUT inválido sin nombre no identifica paciente.
+  assert.equal(resolvePatientId({ paciente_rut: '12.345.678-4' }, pats), null);
   assert.equal(resolvePatientId({}, pats), null);
 });
 
@@ -303,12 +317,14 @@ test('isAttended: catarata o procedimientos cuentan como atención; campos nulos
   assert.equal(isAttended({ proc: { fo: { eye: 'AO' } } }), true);
 });
 
-test('resolvePatientId: una ficha por nombre que ya se unió a otra resuelve a la vigente', () => {
-  const pid = patientIdFor({ paciente_nombre: 'Rosa Paredes' });
+test('resolvePatientId: una ficha sin RUT unida a otra resuelve a la vigente por currentId, y un ingreso nuevo sin RUT crea id propio', () => {
+  const pid = newPatientId();
   const vigente = ficha('p_vigente001', { paciente_nombre: 'Rosa Paredes', paciente_rut: '12.345.678-5' });
   const unida = ficha(pid, { paciente_nombre: 'Rosa Paredes', fusionado_en: vigente.id });
-  assert.equal(resolvePatientId({ paciente_nombre: 'rosa paredes' }, [unida, vigente]), vigente.id);
-  assert.equal(resolvePatientId({ paciente_nombre: 'Rosa Paredes' }, null), pid, 'sin fichas: id derivado');
+  assert.equal(resolvePatientId({ paciente_nombre: 'rosa paredes' }, [unida, vigente], pid), vigente.id);
+  const nuevo = resolvePatientId({ paciente_nombre: 'Rosa Paredes' }, null);
+  assert.match(nuevo, /^p_[0-9a-z]{10}$/);
+  assert.notEqual(nuevo, pid, 'sin RUT ni currentId: id aleatorio nuevo');
 });
 
 test('findDuplicatePairs: el par sale ordenado por id sin importar el orden de las fichas', () => {

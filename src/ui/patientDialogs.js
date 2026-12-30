@@ -3,8 +3,8 @@
  *  - Ingresar paciente (`#patDlg`): crea solo la ficha o la deja «Por atender» en un operativo/fecha.
  *  - Nueva atención (`#newAttDlg`): elige operativo (o crea uno nuevo) y fecha, y abre Atención.
  */
-import { formatRut, isIsoDate, todayIso, ageAt, fmtDate } from '../core/format.js';
-import { resolvePatientId, attentionsOf, patientLabel } from '../core/patient.js';
+import { formatRut, isValidRut, normalizeText, isIsoDate, todayIso, ageAt, fmtDate } from '../core/format.js';
+import { resolvePatientId, attentionsOf, patientLabel, isCanonicalPatient, isDeletedPatient } from '../core/patient.js';
 import { makeOperativo } from '../core/catalog.js';
 import { clock } from '../core/clock.js';
 import { NAME_PARTS, refreshNames } from '../core/names.js';
@@ -82,12 +82,25 @@ function updateAge() {
   if (isIsoDate(fnac)) $('#ing_edad').value = age === null ? '' : String(age);
 }
 
-/** Completa los campos vacíos con la ficha existente del paciente (si la hay). @param {AppContext} ctx */
+/** Completa los campos vacíos con la ficha existente del paciente (solo si hay RUT válido). @param {AppContext} ctx */
 function fillFromRegistry(ctx) {
-  const id = resolvePatientId({ paciente_rut: $('#ing_rut').value, paciente_nombre: $('#ing_nombre').value }, ctx.store.loadPatients());
+  const rut = $('#ing_rut').value;
+  const patients = ctx.store.loadPatients();
+  const id = isValidRut(rut) ? resolvePatientId({ paciente_rut: rut }, patients) : null;
   const p = id && ctx.store.getPatient(id);
   if (!p) {
-    $('#ingHint').textContent = id && $('#ing_rut').value.trim() ? 'Paciente nuevo.' : '';
+    const nameKey = !rut.trim() ? normalizeText($('#ing_nombre').value) : '';
+    const sameName =
+      nameKey &&
+      patients.some(
+        (x) => !isDeletedPatient(x) && isCanonicalPatient(patients, x) && normalizeText(x.f.paciente_nombre) === nameKey,
+      );
+    if (sameName) {
+      $('#ingHint').textContent =
+        'Ya existe una ficha con ese nombre (sin RUT). Se creará una ficha aparte; si es la misma persona, puedes unirlas luego en Pacientes.';
+      return;
+    }
+    $('#ingHint').textContent = id && rut.trim() ? 'Paciente nuevo.' : '';
     return;
   }
   ctx.intakePatientId = p.id;
@@ -169,7 +182,10 @@ function finishPatientSave(ctx, result, operativo, keepOpen) {
  */
 function validatePatientDialog(ctx, data) {
   if (!data.paciente_nombre && !data.paciente_rut) return { ok: false, error: 'Escribe al menos el nombre o el RUT.' };
-  if (!resolvePatientId(data, ctx.store.loadPatients(), ctx.intakePatientId ?? undefined)) {
+  if (data.paciente_rut && !isValidRut(data.paciente_rut)) {
+    return { ok: false, error: 'RUT inválido (revisa el dígito verificador).' };
+  }
+  if (!data.paciente_nombre && !isValidRut(data.paciente_rut)) {
     return { ok: false, error: 'Escribe el nombre o un RUT completo.' };
   }
   const opChoice = resolveOperativoChoice(ctx, $('#ingOp'), $('#ingOpNew'));

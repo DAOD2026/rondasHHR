@@ -69,10 +69,11 @@ export { CLIENT_EVENTS };
  * @param {string} method método de la ruta
  * @param {string} action
  * @param {boolean} ready ¿hay secreto del servidor?
+ * @param {string} [error] motivo si no está configurado
  */
-function refusedBeforeBody(req, method, action, ready) {
+function refusedBeforeBody(req, method, action, ready, error) {
   if (req.method !== method) return fail(405, 'metodo', `Usa ${method} para ${action}`);
-  if (!ready) return fail(503, 'no_configurado', 'Cuentas no configuradas en el servidor (falta SYNC_TOKEN_SHA256).');
+  if (!ready) return fail(503, 'no_configurado', error || 'Cuentas no configuradas en el servidor (faltan ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY).');
   return null;
 }
 
@@ -106,7 +107,7 @@ export function createAccounts({
   log = () => {},
 }) {
   const randId = (n = 12) => Array.from(rand(n), (b) => (b % 36).toString(36)).join('');
-  const keys = createSecrets(teamSecret || totpSecret ? { secret, teamSecret, totpSecret } : secret);
+  const keys = createSecrets({ secret, teamSecret, totpSecret });
   const db = createAccountStore({ store, now, randId, rutHashOf: keys.rutHashOf });
   // Intentos anotados uno por uno (attempts.js): muchos a la vez no se pierden.
   const attempts = createAttempts(store, '_limites/cuentas/');
@@ -153,7 +154,7 @@ export function createAccounts({
     const url = new URL(req.url);
     const { action, route } = routeOf(url);
     if (!route) return fail(404, 'ruta', 'Ruta no encontrada');
-    const refused = refusedBeforeBody(req, route.method, action, keys.ready);
+    const refused = refusedBeforeBody(req, route.method, action, keys.ready, keys.error);
     if (refused) return refused;
     const body = await readBody(req);
     if ('response' in body) return body.response;
@@ -178,6 +179,8 @@ export function createAccounts({
   }
 
   return {
+    ready: keys.ready,
+    configError: keys.error,
     /** ¿Están activadas las cuentas? (desde ese momento la sincronización exige sesión) */
     active: db.isActive,
     authenticate: session.authenticate,

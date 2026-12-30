@@ -135,7 +135,11 @@ Cada solicitud tiene un tiempo máximo de 20 s. Los errores transitorios (sin co
 
 1. Publica el repositorio en Netlify. La configuración ya está en `netlify.toml`.
 2. En un PC, ve a **Ajustes → Generar → Activar**.
-3. En *Configuración del servidor*, copia el valor. En Netlify → *Site configuration → Environment variables* crea `SYNC_TOKEN_SHA256` con ese valor y vuelve a publicar.
+3. En *Configuración del servidor*, copia el valor. En Netlify → *Site configuration → Environment variables* crea:
+   - `SYNC_TOKEN_SHA256`: el valor copiado desde la app (huella de la contraseña del equipo).
+   - `ACCOUNTS_SERVER_SECRET`: 64 caracteres hexadecimales aleatorios (obligatorio para cuentas de usuario; distinto de `SYNC_TOKEN_SHA256`).
+   - `TOTP_ENC_KEY`: 64 caracteres hexadecimales aleatorios (obligatorio para cifrar secretos TOTP; distinto de los anteriores).
+   Si falta `ACCOUNTS_SERVER_SECRET` o `TOTP_ENC_KEY`, o si coinciden entre sí o con `SYNC_TOKEN_SHA256`, el servidor responde `503` (`no_configurado`) y no habilita cuentas. Luego vuelve a publicar.
 
 ### Cambiar la contraseña
 

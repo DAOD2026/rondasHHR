@@ -8,6 +8,7 @@ import { createRepo } from './storage/repo.js';
 import { idbBackend, localStorageBackend } from './storage/backends.js';
 import { sealedBackend, sealedStorage } from './storage/sealed.js';
 import { createPcVault } from './storage/pcVault.js';
+import { idbDeviceKeyStore } from './storage/deviceKey.js';
 import { blankRecord } from './core/record.js';
 import { STORAGE_KEYS as K, SEALED_KEYS } from './config/catalogs.js';
 import { createContext } from './ui/context.js';
@@ -105,20 +106,27 @@ async function main() {
   const { persistent } = base;
   // Modo práctica: almacenamiento propio (los datos reales no se tocan).
   const plain = practice ? prefixedStorage(base.storage) : base.storage;
-  // Datos de este PC cifrados con la clave personal (ADR 0016): con llave, todo empieza cerrado hasta entrar.
+  // Datos de este PC cifrados siempre (ADR 0016): con llave guardada se empieza cerrado hasta abrirla.
   const locked = !practice && !!plain.getItem(K.pcKey);
   const sealedLs = sealedStorage(plain, SEALED_KEYS, { locked, onError: (e) => logError('almacenamiento', e) });
   const storage = sealedLs.storage;
   const { repo, sealed } = await openRepo(storage, practice, locked);
   /** Carga lo cifrado al abrir la llave tras entrar (se asigna cuando existe el contexto). */
   let afterUnlock = async () => {};
+  const deviceKey = !practice && globalThis.indexedDB ? idbDeviceKeyStore(dbName(false)) : null;
   const pcVault = createPcVault({
     storage: plain,
     name: K.pcKey,
     targets: sealed ? [sealedLs, sealed] : [sealedLs],
+    deviceKey,
     // La primera vez los datos ya estaban cargados (legibles): solo se cifraron.
     onOpen: ({ first }) => (first ? undefined : afterUnlock()),
   });
+  // Sin cuentas ni PIN: cifra desde el primer uso (o abre el estuche de dispositivo antes de leer).
+  if (!practice && (pcVault.state === 'clear' || pcVault.hasDeviceEnvelope)) {
+    const opened = await pcVault.ensureLocalEncryption();
+    if (opened && locked) await repo.init();
+  }
   // Otra pestaña creó la llave: esta (sin llave) recarga para no seguir guardando legible.
   window.addEventListener('storage', (e) => {
     if (e.key === K.pcKey && e.newValue && pcVault.state === 'clear') void repo.flush().then(() => location.reload());
@@ -178,7 +186,7 @@ async function main() {
     ctx.showTab(hasActiveAttention(ctx.rec) ? 't-at' : 't-reg');
   };
   ctx.accounts = createAccountsController(ctx, { vault: pcVault });
-  const lock = createLock(ctx);
+  const lock = createLock(ctx, { vault: pcVault });
   ctx.lock = lock;
   ctx.accounts.start(); // con cuentas activadas, muestra el ingreso (o recupera la sesión de la pestaña)
   // Con PIN: abrir una pestaña nueva no bloquea las otras. Con cuentas, el ingreso ya protege.

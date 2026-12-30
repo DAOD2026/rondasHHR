@@ -28,10 +28,13 @@ test('verificador de RUT, alta sin operativo y nueva atención creando operativo
   await ingRut.fill('12.345.678-4');
   await expect(ingMark).toHaveText('✗');
   await expect(ingMark).toHaveClass(/bad/);
+  await page.locator('#ing_nombres').fill('Ana Solo Ficha');
+  await page.locator('#ingAdd').click();
+  await expect(page.locator('#patDlgErr')).toContainText('RUT inválido');
+  await expect(page.locator('#patDlg')).toBeVisible();
   await ingRut.fill('12.345.678-5');
   await expect(ingMark).toHaveText('✓');
   await expect(ingMark).toHaveClass(/ok/);
-  await page.locator('#ing_nombres').fill('Ana Solo Ficha');
   await page.locator('#ingAdd').click();
   await expect(page.locator('#patDlg')).toBeHidden();
   // Queda visible en Pacientes sin atenciones y desplegada lista para crear una atención.

@@ -222,7 +222,9 @@ function checkIdentity(f, warn, error) {
   if (!f.paciente_nombre?.trim() && !f.paciente_rut?.trim()) {
     error('paciente_nombres', 'Falta nombre o RUT del paciente', 'Requerido (nombre o RUT)');
   }
-  if (f.paciente_rut?.trim() && !isValidRut(f.paciente_rut)) warn('paciente_rut', 'RUT con dígito verificador inválido');
+  if (f.paciente_rut?.trim() && !isValidRut(f.paciente_rut)) {
+    error('paciente_rut', 'RUT con dígito verificador inválido');
+  }
   if (f.medico_rut?.trim() && !isValidRut(f.medico_rut)) warn('medico_rut', 'RUT del médico inválido');
 }
 
@@ -261,7 +263,7 @@ function checkDemographics(f, warn) {
  * @returns {{key: string, basis: 'rut'|'nombre'|'id'}}
  */
 export function patientKey(rec) {
-  const k = rutKey(rec.f?.paciente_rut);
+  const k = isValidRut(rec.f?.paciente_rut) ? rutKey(rec.f?.paciente_rut) : '';
   if (k) return { key: 'rut:' + k, basis: 'rut' };
   const n = normalizeText(personName(rec.f || {}, 'paciente_'));
   if (n) return { key: 'nombre:' + n, basis: 'nombre' };

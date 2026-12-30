@@ -60,8 +60,8 @@ export function generateRecoveryCode() {
   const s = Array.from(bytes, (b) => B32[b % B32.length]).join('');
   return /** @type {RegExpMatchArray} */ (s.match(/.{4}/g)).join('-');
 }
-/** @param {unknown} c */
-const normCode = (c) =>
+/** Normaliza un código de recuperación (solo alfanuméricos en mayúscula). @param {unknown} c */
+export const normRecoveryCode = (c) =>
   String(c ?? '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
@@ -84,7 +84,7 @@ export function createLockConfig(pin, minutes = DEFAULT_MINUTES, iterations = PI
       salt,
       hash: pbkdf2(String(pin), salt, iterations),
       rsalt,
-      rhash: pbkdf2(normCode(recoveryCode), rsalt, iterations),
+      rhash: pbkdf2(normRecoveryCode(recoveryCode), rsalt, iterations),
       minutes: PIN_MINUTES.includes(minutes) ? minutes : DEFAULT_MINUTES,
     },
     recoveryCode,
@@ -106,7 +106,7 @@ function same(a, b) {
 /** @type {(lock: LockConfig | null | undefined, pin: unknown) => boolean} */
 export const verifyPin = (lock, pin) => !!lock?.hash && same(pbkdf2(String(pin ?? ''), lock.salt, lock.iter), lock.hash);
 /** @type {(lock: LockConfig | null | undefined, code: unknown) => boolean} */
-export const verifyRecovery = (lock, code) => !!lock?.rhash && same(pbkdf2(normCode(code), lock.rsalt, lock.iter), lock.rhash);
+export const verifyRecovery = (lock, code) => !!lock?.rhash && same(pbkdf2(normRecoveryCode(code), lock.rsalt, lock.iter), lock.rhash);
 
 /** ¿Es una configuración de bloqueo válida? (lo guardado puede venir alterado o de otra versión) */
 /** @type {(l: unknown) => boolean} lo guardado, sin validar */
