@@ -97,18 +97,50 @@ export async function save(page) {
   await page.locator('#bSave').click();
 }
 
-/** Activa la sincronización con la contraseña de prueba. */
-export async function activateSync(page) {
-  await ajustes(page, 'Este equipo');
-  await page.locator('#syncPass').fill(TEST_PASS);
-  await page.locator('#syncOn').click();
-  await expect(page.locator('#syncState')).toHaveText(/Activa|Sincronizando/, { timeout: 20_000 });
+/** Ingresa con RUT y clave en la pantalla de ingreso. */
+export async function loginAccount(page, rut, pass) {
+  await expect(page.locator('#loginDlg')).toBeVisible({ timeout: 20_000 });
+  await page.locator('#loginRut').fill(rut);
+  await page.locator('#loginPass').fill(pass);
+  await page.locator('#loginGo').click();
+}
+
+/**
+ * Crea o recupera una cuenta administradora en el servidor de pruebas
+ * (idéntico a `scripts/init-onprem.mjs` en el servidor local del hospital).
+ */
+export async function bootstrapAccount(
+  page,
+  { rut = '31.234.565-K', nombre = 'Dra. Admin Prueba', rol = 'medico', require2fa = 'off', reset = false } = {},
+) {
+  const res = await page.request.post('/__test__/bootstrap', { data: { rut, nombre, rol, require2fa, reset } });
+  expect(res.ok()).toBe(true);
+  return res.json();
+}
+
+/**
+ * Inicia sesión con una cuenta de servidor local (2FA opcional) para probar
+ * sincronización automática entre equipos, sin contraseña de equipo.
+ */
+export async function activateSync(page, { rut = '31.234.565-K', nombre = 'Dra. Admin Prueba', password = 'Ojo#2026' } = {}) {
+  if (page.url() === 'about:blank') await page.goto('/');
+  const { claveInicial, alreadyExists } = await bootstrapAccount(page, { rut, nombre, require2fa: 'off' });
+  await page.reload();
+  if (alreadyExists) {
+    await loginAccount(page, rut, password);
+  } else {
+    await loginAccount(page, rut, claveInicial);
+    await expect(page.locator('#pwForm')).toBeVisible({ timeout: 20_000 });
+    await page.locator('#pwNew').fill(password);
+    await page.locator('#pwNew2').fill(password);
+    await page.locator('#pwGo').click();
+  }
+  await expect(page.locator('#loginDlg')).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('#syncBadge')).toHaveText('Sincronizado', { timeout: 20_000 });
 }
 
 export async function syncNow(page) {
-  await ajustes(page, 'Este equipo');
-  await page.locator('#syncNowBtn').click();
+  await page.locator('#syncBadge').click();
   await expect(page.locator('#syncBadge')).toHaveText('Sincronizado', { timeout: 20_000 });
 }
 

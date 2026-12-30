@@ -1,13 +1,10 @@
 import { test, expect } from './fixtures.js';
-import { openApp, tab, fillPatient, save, showPatientRecord, ajustes } from './helpers.js';
+import { openApp, tab, fillPatient, save, showPatientRecord } from './helpers.js';
 import { readZip } from '../src/lib/zip.js';
 
 test.beforeEach(async ({ page }) => openApp(page));
 
-test('M-06: cierre clínico inmutable, adenda firmada, conciliación Eloísa, filtro Sin Eloísa y purga controlada con Acta', async ({
-  page,
-  context,
-}) => {
+test('M-06: cierre clínico inmutable, adenda firmada, conciliación Eloísa y filtro Sin Eloísa', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
   // Atención 1: se cerrará, recibirá adenda, se marcará en Eloísa y luego será purgada.
@@ -57,39 +54,6 @@ test('M-06: cierre clínico inmutable, adenda firmada, conciliación Eloísa, fi
   await expect(page.locator('#regList')).toContainText('Paciente Pendiente Eloisa');
   await expect(page.locator('#regList')).not.toContainText('Paciente Volcada Eloisa');
   await page.locator('#regEloisa').click();
-
-  // En Ajustes → Datos → Opciones avanzadas: purga controlada con 0 días descarga Acta de Purga y conserva la pendiente.
-  await ajustes(page, 'Datos');
-  await page.locator('#datosAdv > summary').click();
-  await page.locator('#purgeOp').selectOption('Ronda Purga 2026');
-  await page.locator('#purgeDays').selectOption('0');
-  await expect(page.locator('#purgePreview')).toContainText('1 elegible(s)');
-  await expect(page.locator('#purgePreview')).toContainText('1 pendiente(s) de Eloísa (protegidas)');
-
-  await page.locator('#purgeBtn').click();
-  const [actaDl] = await Promise.all([
-    page.waitForEvent('download'),
-    page
-      .locator('#msgDlg')
-      .getByRole('button', { name: /Purgar 1/ })
-      .click(),
-  ]);
-  expect(actaDl.suggestedFilename()).toMatch(/^acta_purga_Ronda_Purga_2026_.*\.txt$/);
-  const actaStream = await actaDl.createReadStream();
-  /** @type {Buffer[]} */
-  const actaChunks = [];
-  for await (const c of actaStream) actaChunks.push(c);
-  const actaText = Buffer.concat(actaChunks).toString('utf8');
-  expect(actaText).toContain('EPI-2026-901');
-  expect(actaText).toContain('SHA-256 (integridad del cuerpo):');
-  expect(actaText).not.toContain('Paciente Volcada Eloisa');
-  expect(actaText).not.toContain('12.345.678-5');
-
-  await tab(page, 'Pacientes');
-  await showPatientRecord(page, 'Paciente Pendiente Eloisa');
-  await expect(page.locator('#patAttentions .prow')).toHaveCount(1);
-  await showPatientRecord(page, 'Paciente Volcada Eloisa');
-  await expect(page.locator('#patAttentions .prow')).toHaveCount(0);
 });
 
 test('M-07, M-08 y M-09: hora clínica Rapa Nui, alerta y rechazo de consentimiento informado, y expediente íntegro ZIP', async ({

@@ -56,30 +56,12 @@ test('formulario: campos con etiqueta, sexo con nombre completo y errores asocia
   await expect(page.getByRole('textbox', { name: 'Nombres', exact: true })).toHaveAccessibleDescription('Requerido (nombre o RUT)');
 });
 
-test('diálogos y bloqueo: nombre del diálogo y de sus controles', async ({ page }) => {
+test('diálogos: nombre del diálogo y de sus controles', async ({ page }) => {
   await openApp(page);
-  await tab(page, 'Ajustes');
-  await page.locator('#checkOpen').click();
-  await expect(page.getByRole('dialog', { name: 'Chequeo del equipo' })).toBeVisible();
-  await page.locator('#checkClose').click();
-  await page.locator('#pinSet').click();
-  await expect(page.getByRole('dialog', { name: 'Configurar PIN' })).toMatchAriaSnapshot(`
-    - dialog "Configurar PIN":
-      - heading "Configurar PIN" [level=3]
-      - text: PIN (4 a 8 números)
-      - textbox "PIN (4 a 8 números)"
-      - text: Repite el PIN
-      - textbox "Repite el PIN"
-      - button "Cancelar"
-      - button "Guardar"
-  `);
-  await page.locator('#dlg_pin').fill('4821');
-  await page.locator('#dlg_pin2').fill('4821');
-  await page.locator('#dlg').getByRole('button', { name: 'Guardar' }).click();
-  await page.locator('#msgDlg').getByRole('button', { name: 'Listo' }).click();
-  await page.getByRole('button', { name: 'Bloquear ahora' }).click();
-  const lock = page.getByRole('dialog', { name: 'Equipo bloqueado' });
-  await expect(lock).toBeVisible();
-  await expect(lock.getByRole('textbox', { name: 'PIN' })).toBeFocused();
-  await expect(lock.getByRole('button', { name: 'Desbloquear' })).toBeVisible();
+  await page.locator('#regAdd').click();
+  const patDlg = page.getByRole('dialog', { name: 'Ingresar paciente' });
+  await expect(patDlg).toBeVisible();
+  await expect(patDlg.getByRole('textbox', { name: 'RUT' })).toBeVisible();
+  await expect(patDlg.getByRole('button', { name: 'Guardar', exact: true })).toBeVisible();
+  await patDlg.getByRole('button', { name: 'Cancelar' }).click();
 });

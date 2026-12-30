@@ -45,32 +45,17 @@ const AUTOSAVE_MS = 1200;
  * controlador recibe el contexto: el tipo sería circular. main.js comprueba
  * al asignarlo que el controlador cumple esta forma.
  * @typedef {object} SyncService
- * @property {() => void} init al arrancar: consulta el servidor y escucha la conexión
+ * @property {() => void} init al arrancar: escucha la conexión
  * @property {() => void} start
  * @property {() => void} schedule sincroniza pronto (agrupa cambios seguidos)
  * @property {() => Promise<{got: number} | {error: string} | undefined>} syncNow
- * @property {() => Promise<void>} reencryptCloud
- * @property {(passphrase: string) => Promise<SyncActivation | undefined>} activate
- * @property {() => void} deactivate
  * @property {boolean} enabled
- * @property {(pass: string) => Promise<boolean>} verifyTeamPassword
  * @property {SyncState} state
- */
-
-/**
- * Resultado de activar la sincronización: `wrong`, el servidor ya tiene otra
- * contraseña; `serverReady: false`, falta configurar el servidor. Un miembro
- * por estado para que comparar `status` distinga los casos.
- * @typedef {{status: 'ok', serverReady: boolean} | {status: 'invalid', message: string} | {status: 'wrong', message: string} | {status: 'error', message: string}} SyncActivation
  */
 
 /**
  * Estado de la sincronización (las etiquetas están en STATUS_LABELS, syncController.js).
  * @typedef {'off' | 'idle' | 'syncing' | 'offline' | 'error'} SyncStatus
- */
-/**
- * Lo que se sabe del servidor: tiene contraseña, no la tiene, o aún no se sabe.
- * @typedef {'configured' | 'unconfigured' | 'unknown'} SyncServer
  */
 
 /**
@@ -81,8 +66,6 @@ const AUTOSAVE_MS = 1200;
  * @property {string} message
  * @property {number | null} lastSync
  * @property {number} skewMin
- * @property {SyncServer} server
- * @property {string} hash valor para SYNC_TOKEN_SHA256
  * @property {number | null | undefined} lastBackupAt último respaldo diario del servidor (null: sin registro; undefined: aún no se sabe)
  */
 
@@ -152,10 +135,8 @@ export function createContext(store, templateB64) {
     openPatientAudit: async () => {},
     /** Aplica los permisos de la sesión a la interfaz (lo asigna main.js; ver permissionsView.js). */
     applyPermissions: /** @type {() => void} */ (() => {}),
-    /** Bloqueo por inactividad / PIN (lo asigna lock.js). */
-    lock: /** @type {{lock: (o?: {broadcast?: boolean, reason?: 'bloqueo' | 'inactividad'}) => void, render: () => void, whenUnlocked: (fn: () => void) => void, state: {enabled: boolean, minutes: number, locked: boolean}} | null} */ (
-      null
-    ),
+    /** Bloqueo por inactividad de la sesión (lo asigna lock.js). */
+    lock: /** @type {{lock: (o?: {broadcast?: boolean, reason?: 'bloqueo' | 'inactividad'}) => void, render: () => void} | null} */ (null),
     /** Ficha abierta en la pestaña Pacientes (null: la lista). @type {string | null} */
     openPatientId: null,
     /** Sexo elegido en el formulario de Ingreso. */

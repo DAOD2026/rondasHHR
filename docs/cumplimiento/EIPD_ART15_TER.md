@@ -19,7 +19,7 @@
 
 | Principio (Art. 3 Ley 21.719) | Control implementado en la plataforma |
 |---|---|
-| **Licitud y finalidad** | Atención en salud y continuidad asistencial (Ley N° 20.584 y Art. 16 ter Ley N° 21.719). Aviso de Transparencia Art. 14 ter visible antes del ingreso (`src/core/privacy.js`, `src/ui/privacyView.js`). |
+| **Licitud y finalidad** | Atención en salud y continuidad asistencial (Ley N° 20.584 y Art. 16 ter Ley N° 21.719) en servidor local del hospital bajo control institucional SSMO. |
 | **Proporcionalidad y minimización** | Solo campos clínicos esenciales; estadísticas por defecto agregadas sin nombres ni RUT (`M-02`); actas de purga sin PII (`src/core/lifecycle.js`); limpieza de topónimos de Rapa Nui y alerta de *k*-anonimato (`k < 5`) en seudonimización (`src/core/pseudonym.js`). |
 | **Exactitud e integridad clínica** | Anulación lógica auditable con motivo obligatorio (`M-01`), cierre clínico inmutable con adendas fechadas y firmadas (`M-06`), hora clínica en zona horaria `Pacific/Easter` (`M-07`) y bitácora por atención (`src/core/audit.js`). |
 | **Limitación del plazo de conservación** | Conciliación explícita con folio Eloísa y purga controlada exclusiva de registros volcados (`src/core/lifecycle.js`). |
@@ -36,7 +36,7 @@
 | R-03 | Acceso excesivo de personal administrativo o visitante vencido | Medio-Alto | RBAC cliente y servidor (`src/core/permissions.js`, `src/sync/server.js`: bloquea `*-adjuntos`, `purge` y `clear_space`), cuentas de ronda con fecha de vencimiento automática (`expiraEn`, `M-09`). | **Bajo** |
 | R-04 | Alteración o borrado indebido de antecedentes clínicos | Alto | Anulación lógica auditable sin borrado destructivo (`M-01`), cierre clínico inmutable + adendas (`M-06`), purga bloqueada para registros no volcados a Eloísa. | **Bajo** |
 | R-05 | Reidentificación en informes o exportaciones para investigación/gestión | Medio-Alto | Exportación agregada por defecto (`M-02`), seudonimización con `scrubText` (incluye topónimos locales de Rapa Nui) y alerta de *k*-anonimato `k < 5` (`M-13`). | **Bajo-Medio** |
-| R-06 | Incumplimiento de plazos ARSOP o falta de trazabilidad por paciente | Medio | Módulo ARSOP con cálculo de plazo legal de 30 días corridos, bloqueo temporal de tratamiento (`src/core/arsop.js`) y auditoría histórica por paciente sin tope de 62 días (`M-11`). | **Bajo** |
+| R-06 | Incumplimiento de plazos ARSOP o falta de trazabilidad por paciente | Medio | Expediente íntegro portable (`src/core/patientDossier.js`) y auditoría histórica por paciente sin tope de 62 días (`M-11`), gestionados por OIRS / Dirección. | **Bajo** |
 | R-07 | Transferencia internacional de datos (servidor Netlify EE. UU.) | Medio | E2EE sin llave en el proveedor, guía y adaptadores portables SSMO/Chile (`src/sync/blobStore.js`, `scripts/server-onprem.mjs`) y checklist DPA Art. 27 (`docs/cumplimiento/MIGRACION_INFRAESTRUCTURA_2027.md`). | **Bajo-Medio** |
 
 ---

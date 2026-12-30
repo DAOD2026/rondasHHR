@@ -18,7 +18,6 @@ export class StorageError extends Error {}
 /** @typedef {import('../specialties/activa/config.js').ProcDef} ProcDef */
 /** @typedef {import('../core/catalog.js').Medico} Medico */
 /** @typedef {import('../core/catalog.js').Operativo} Operativo */
-/** @typedef {import('../core/pin.js').LockConfig} LockConfig */
 /** @typedef {import('../core/errlog.js').ErrorEntry} ErrorEntry */
 /** @typedef {import('../sync/accountSession.js').CuentaLocal} CuentaLocal */
 /**
@@ -287,16 +286,6 @@ export function createStore(storage, repo, { flushStorage = () => Promise.resolv
     loadLastBackup: () => Number(read(K.lastBackup, 0)) || 0,
     /** @param {number} t */
     saveLastBackup: (t) => write(K.lastBackup, t),
-    /** Bloqueo con PIN (ver core/pin.js). Puede venir alterado: quien lo usa lo valida con isLockConfig. */
-    loadLock: () => /** @type {LockConfig | null} */ (read(K.lock, null)),
-    /** @param {LockConfig | null} l */
-    saveLock: (l) => write(K.lock, l),
-    loadLockFails: () => {
-      const f = /** @type {{fails?: unknown, until?: unknown} | null} */ (read(K.lockFails, null));
-      return { fails: Number(f?.fails) || 0, until: Number(f?.until) || 0 };
-    },
-    /** @param {{fails: number, until: number}} f */
-    saveLockFails: (f) => write(K.lockFails, f),
     /** Registro local de errores (ver core/errlog.js). @returns {ErrorEntry[]} */
     loadErrors: () => {
       const l = read(K.errors, []);

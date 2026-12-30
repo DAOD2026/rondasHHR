@@ -10,7 +10,7 @@ import { syncMerge, syncFingerprint } from '../core/merge.js';
 import { clock } from '../core/clock.js';
 import { can, PERMISSIONS } from '../core/permissions.js';
 import { ESPECIALIDAD } from '../config/catalogs.js';
-import { cryptoAvailable, deriveTeamKeys, tokenHash, importEncKey, passphraseProblem, DecryptError } from '../sync/crypto.js';
+import { cryptoAvailable, importEncKey, DecryptError } from '../sync/crypto.js';
 import { createSyncApi, syncOnce, SyncHttpError, createSyncCache } from '../sync/client.js';
 import { PROTOCOL_VERSION } from '../sync/protocol.js';
 import { logError } from './errorLog.js';
@@ -31,7 +31,6 @@ const DEBOUNCE_MS = 4000;
  *   config: ReturnType<import('./context.js').AppContext['store']['loadSyncConfig']>,
  *   key: CryptoKey | null,
  *   running: boolean,
- *   server: import('./context.js').SyncServer,
  *   again: boolean,
  *   status: import('./context.js').SyncStatus,
  *   message: string,
@@ -68,7 +67,6 @@ export function createSyncController(ctx, { onChange = () => {}, notify = () => 
     config: store.loadSyncConfig(),
     key: null,
     running: false,
-    server: 'unknown',
     again: false,
     status: 'off',
     message: '',
@@ -369,98 +367,8 @@ export function createSyncController(ctx, { onChange = () => {}, notify = () => 
     syncNow();
   }
 
-  /**
-   * Activa la sincronización con la contraseña del equipo.
-   * @param {string} passphrase
-   * @returns {Promise<{status: 'ok', serverReady: boolean} | {status: 'invalid' | 'wrong' | 'error', message: string} | undefined>}
-   *   `wrong`: el servidor ya tiene otra contraseña; `serverReady: false`: falta configurar el servidor.
-   */
-  async function activate(passphrase) {
-    if (ctx.practice) return;
-    const problem = passphraseProblem(passphrase);
-    if (problem) return { status: 'invalid', message: problem };
-    setStatus('syncing', 'Preparando claves…');
-    try {
-      const keys = await deriveTeamKeys(passphrase);
-      const hash = tokenHash(keys.token);
-      let serverReady = true;
-      try {
-        await createSyncApi({ token: keys.token, esp: ESPECIALIDAD.id }).list();
-      } catch (err) {
-        // Error de la API (SyncHttpError): `status` 0 = sin conexión.
-        const e = /** @type {{status?: number}} */ (err);
-        if (e.status === 401) {
-          st.server = 'configured';
-          setStatus('off');
-          return { status: 'wrong', message: 'Contraseña del equipo incorrecta' };
-        }
-        if (e.status !== 503 && e.status !== 0 && e.status !== 404) throw err;
-        // 503/404: servidor aún sin configurar; 0: sin conexión. Se activa igual.
-        serverReady = e.status === 0;
-      }
-      st.config = { encKey: keys.encKey, token: keys.token, hash, activatedAt: Date.now(), lastSync: null };
-      st.key = null;
-      resetCaches();
-      store.saveSyncConfig(st.config);
-      start();
-      return { status: 'ok', serverReady };
-    } catch (e) {
-      const message = /** @type {Error} */ (e).message || String(e);
-      setStatus('error', message);
-      return { status: 'error', message };
-    }
-  }
-
-  /** Desactiva la sincronización en este PC (los datos se conservan). */
-  function deactivate() {
-    clearInterval(st.interval);
-    st.config = null;
-    st.key = null;
-    resetCaches();
-    store.saveSyncConfig(null);
-    setStatus('off');
-  }
-
-  /**
-   * Pregunta al servidor, sin contraseña, si ya tiene una configurada:
-   * 401 = sí (hay que usar la del equipo); 503 = no (primera configuración).
-   */
-  async function probeServer() {
-    if (!available()) return;
-    try {
-      const res = await fetch(`/api/sync/list?esp=${ESPECIALIDAD.id}`, { cache: 'no-store' });
-      st.server = res.status === 401 ? 'configured' : res.status === 503 ? 'unconfigured' : 'unknown';
-    } catch {
-      st.server = 'unknown';
-    }
-    onChange();
-  }
-
-  /**
-   * Tras rotar la llave de cifrado `K` (M-12): limpia los bloques cifrados con la
-   * llave anterior en el servidor y vuelve a subir todos los datos locales cifrados con `K_new`.
-   */
-  async function reencryptCloud() {
-    const token = await authToken();
-    const fresh = store.loadSyncConfig();
-    if (!token || !fresh?.encKey) throw new Error('Necesitas conexión y una llave activa para re-cifrar la nube.');
-    st.config = fresh;
-    st.key = null;
-    resetCaches();
-    // Limpia marcas de adjuntos subidos para re-cifrarlos con la llave nueva.
-    store.saveAttachmentsUploaded(new Set());
-    for (const esp of [PATIENTS_SPACE, ESPECIALIDAD.id, `${ESPECIALIDAD.id}-adjuntos`]) {
-      await createSyncApi({ token, esp })
-        .clearSpace()
-        .catch(() => null);
-    }
-    const res = await syncNow();
-    if (res && 'error' in res) throw new Error(res.error);
-  }
-
-  /** Al arrancar: pregunta al servidor y sincroniza al volver la conexión o la pestaña. */
+  /** Al arrancar: sincroniza automáticamente al volver la conexión o la pestaña. */
   function init() {
-    void probeServer();
     window.addEventListener('online', () => syncNow());
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncNow());
   }
@@ -470,22 +378,10 @@ export function createSyncController(ctx, { onChange = () => {}, notify = () => 
     start,
     schedule,
     syncNow,
-    reencryptCloud,
-    activate,
-    deactivate,
     get enabled() {
       return !!st.config;
     },
-    /**
-     * ¿Es la contraseña del equipo? (desbloquear si se olvidó el PIN).
-     * @param {string} pass
-     */
-    async verifyTeamPassword(pass) {
-      if (!st.config || passphraseProblem(pass)) return false;
-      const keys = await deriveTeamKeys(pass);
-      return tokenHash(keys.token) === st.config.hash;
-    },
-    /** Estado (para la vista y el chequeo antes del operativo). */
+    /** Estado (para la insignia del encabezado). */
     get state() {
       return {
         available: available(),
@@ -494,11 +390,6 @@ export function createSyncController(ctx, { onChange = () => {}, notify = () => 
         message: st.message,
         lastSync: st.config?.lastSync || null,
         skewMin: st.skewMin || 0,
-        /** ¿El servidor ya tiene contraseña? configured | unconfigured | unknown */
-        server: st.server,
-        /** Valor para SYNC_TOKEN_SHA256 (configuración del servidor). */
-        hash: st.config?.hash || '',
-        /** Último respaldo diario del servidor (null: sin registro; undefined: aún no se sabe). */
         lastBackupAt: st.lastBackupAt,
       };
     },

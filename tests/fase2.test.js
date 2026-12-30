@@ -1,34 +1,9 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  PRIVACY_NOTICE_VERSION,
-  PRIVACY_NOTICE_SECTIONS,
-  CONFIDENTIALITY_PLEDGE,
-  needsConfidentialityAcceptance,
-} from '../src/core/privacy.js';
-import {
-  ARSOP_TYPES,
-  ARSOP_STATES,
-  ARSOP_DEADLINE_DAYS,
-  addCalendarDays,
-  arsopTypeLabel,
-  arsopStateLabel,
-  patientBlockState,
-  isPatientBlocked,
-  setPatientBlock,
-  arsopRequestsOf,
-  allArsopRequests,
-  addArsopRequest,
-  updateArsopRequest,
-  arsopDeadline,
-  arsopSummary,
-} from '../src/core/arsop.js';
 import { detectAuditAnomalies } from '../src/core/auditAlerts.js';
 import { scrubText, checkKAnonymity } from '../src/core/pseudonym.js';
 import { can, PERMISSIONS } from '../src/core/permissions.js';
 import { EVENT_INFO, sessionRows } from '../src/core/accessLog.js';
-import { normalizePatient } from '../src/core/patient.js';
-import { mergeRecords } from '../src/core/merge.js';
 import { createAccounts } from '../src/sync/accounts.js';
 import { createSyncHandler, memoryBlobStore } from '../src/sync/server.js';
 import { createSecrets } from '../src/sync/accounts/secrets.js';
@@ -46,7 +21,6 @@ import {
   credentialsFor,
   deriveAccountSecrets,
   encryptProfile,
-  decryptProfile,
   wrapTeamKey,
   unwrapTeamKey,
 } from '../src/sync/accountCrypto.js';
@@ -149,168 +123,18 @@ async function setupServer({ initialIter = 100_000, nowRef = { t: Date.parse('20
   };
 }
 
-describe('M-10: Aviso de Transparencia Art. 14 ter y Deber de Reserva', () => {
-  test('contenido institucional y evaluación de aceptación', () => {
-    assert.equal(PRIVACY_NOTICE_SECTIONS.length, 5);
-    assert.ok(PRIVACY_NOTICE_SECTIONS.some((s) => s.body.includes('Eloísa')));
-    assert.ok(PRIVACY_NOTICE_SECTIONS.some((s) => s.body.includes('30 días corridos')));
-    assert.ok(CONFIDENTIALITY_PLEDGE.includes('20.584'));
-    assert.equal(needsConfidentialityAcceptance(null), false);
-    assert.equal(needsConfidentialityAcceptance({ confidencialidadVersion: null }), true);
-    assert.equal(needsConfidentialityAcceptance({ confidencialidadVersion: 'old-v0' }), true);
-    assert.equal(needsConfidentialityAcceptance({ confidencialidadVersion: PRIVACY_NOTICE_VERSION }), false);
-  });
-
-  test('endpoint /confidencialidad persiste aceptación, la audita y la expone en login y usuarios', async () => {
+describe('M-10/M-11: Endpoints de servidor y auditoría histórica por paciente sin tope de 62 días', () => {
+  test('endpoint /confidencialidad y validación', async () => {
     const env = await setupServer();
     const bad = await env.call('confidencialidad', { token: env.admin.token, body: { version: '' } });
     assert.equal(bad.status, 400);
-    assert.equal(isConfidentialityBody({ version: PRIVACY_NOTICE_VERSION }), true);
+    assert.equal(isConfidentialityBody({ version: '2026-v1' }), true);
     assert.equal(isConfidentialityBody({ version: 'bad space!' }), false);
 
-    const ok = await env.call('confidencialidad', { token: env.admin.token, body: { version: PRIVACY_NOTICE_VERSION } });
+    const ok = await env.call('confidencialidad', { token: env.admin.token, body: { version: '2026-v1' } });
     assert.equal(ok.status, 200);
-    assert.equal(ok.body.version, PRIVACY_NOTICE_VERSION);
-
-    const list = await env.call('usuarios', { token: env.admin.token });
-    assert.equal(list.body.usuarios[0].confidencialidadVersion, PRIVACY_NOTICE_VERSION);
-
-    const aud = await env.call('auditoria', { token: env.admin.token, query: `desde=${env.nowRef.t - 1000}&hasta=${env.nowRef.t + 1000}` });
-    assert.ok(aud.body.eventos.some((/** @type {{ev: string}} */ e) => e.ev === 'sesion.confidencialidad'));
+    assert.equal(ok.body.version, '2026-v1');
     assert.ok(EVENT_INFO['sesion.confidencialidad']);
-  });
-});
-
-describe('M-11: Módulo ARSOP (30 días), bloqueo temporal y auditoría histórica por paciente sin tope de 62 días', () => {
-  const samplePatient = () =>
-    /** @type {import('../src/domain').Paciente} */ (
-      normalizePatient({
-        id: 'p_abc1234567',
-        created: 1000,
-        updated: 1000,
-        f: { paciente_nombre: 'Juan Pérez', paciente_rut: '12.345.678-5' },
-        ft: { 'f.paciente_nombre': 1000, 'f.paciente_rut': 1000 },
-      })
-    );
-
-  test('bloqueo temporal de tratamiento sobrevive normalización y fusión CRDT', () => {
-    const p0 = samplePatient();
-    assert.equal(isPatientBlocked(p0), false);
-    assert.equal(patientBlockState(p0), null);
-    assert.throws(() => setPatientBlock(p0, { activo: true, motivo: 'no' }));
-
-    const blocked = setPatientBlock(p0, { activo: true, motivo: 'Oposición OIRS #42', autor: 'Dra. Admin', at: 2000 });
-    assert.equal(isPatientBlocked(blocked), true);
-    assert.equal(patientBlockState(blocked)?.motivo, 'Oposición OIRS #42');
-
-    const unblocked = setPatientBlock(blocked, { activo: false, motivo: 'Resuelta', autor: 'Dra. Admin', at: 3000 });
-    assert.equal(isPatientBlocked(unblocked), false);
-
-    // Fusión CRDT entre PC con bloqueo viejo y PC con desbloqueo más reciente gana el desbloqueo.
-    const merged = mergeRecords(blocked, unblocked);
-    assert.equal(isPatientBlocked(/** @type {import('../src/domain').Paciente} */ (merged)), false);
-
-    // Entradas dañadas o sin autor/motivo se toleran limpiamente.
-    assert.equal(patientBlockState(null), null);
-    assert.equal(patientBlockState({ f: { tratamiento_bloqueo: '{malformed' } }), null);
-    assert.equal(patientBlockState({ f: { tratamiento_bloqueo: '{"activo":"no-bool"}' } }), null);
-    assert.deepEqual(patientBlockState({ f: { tratamiento_bloqueo: '{"activo":true,"motivo":42,"at":"x"}' } }), {
-      activo: true,
-      motivo: '',
-      at: 0,
-    });
-    const noAuthorUnblock = setPatientBlock(p0, { activo: false });
-    assert.equal(patientBlockState(noAuthorUnblock)?.activo, false);
-    assert.equal(patientBlockState(noAuthorUnblock)?.por, undefined);
-  });
-
-  test('solicitudes ARSOP calculan plazo de 30 días, estados y resumen', () => {
-    assert.equal(ARSOP_DEADLINE_DAYS, 30);
-    assert.equal(addCalendarDays('2026-12-01', 30), '2026-12-31');
-    assert.equal(addCalendarDays('invalida', 30), '');
-    assert.equal(arsopTypeLabel('acceso'), ARSOP_TYPES[0].label);
-    assert.equal(arsopTypeLabel('desconocido'), 'desconocido');
-    assert.equal(arsopStateLabel('resuelta'), ARSOP_STATES[2].label);
-    assert.equal(arsopStateLabel('desconocido'), 'desconocido');
-
-    const p0 = samplePatient();
-    assert.deepEqual(arsopRequestsOf(null), []);
-    assert.equal(
-      arsopRequestsOf({
-        f: {
-          arsop_bad: '{malformed',
-          arsop_incomplete: '{"tipo":123}',
-          arsop_empty: '',
-          arsop_min: '{"tipo":"acceso","fechaIngreso":"2026-12-01"}',
-        },
-      }).length,
-      1,
-    );
-    assert.throws(() => addArsopRequest(p0, { tipo: /** @type {any} */ ('otra'), detalle: 'Solicitud válida' }));
-    assert.throws(() => addArsopRequest(p0, { tipo: 'acceso', detalle: 'no' }));
-
-    const { patient: p1, request: r1 } = addArsopRequest(p0, {
-      tipo: 'portabilidad',
-      solicitante: 'Titular',
-      detalle: 'Solicita copia íntegra y registro de accesos.',
-      fechaIngreso: '2026-11-01',
-      autor: 'Dra. Admin',
-      at: 2000,
-    });
-    assert.equal(r1.fechaLimite, '2026-12-01');
-    assert.equal(arsopRequestsOf(p1).length, 1);
-    assert.equal(arsopDeadline(r1, '2026-11-10').etiqueta, 'Quedan 21 d');
-    assert.equal(arsopDeadline(r1, '2026-11-10').porVencer, false);
-    assert.equal(arsopDeadline(r1, '2026-11-28').porVencer, true);
-    assert.equal(arsopDeadline(r1, '2026-12-01').etiqueta, 'Vence hoy');
-    assert.equal(arsopDeadline(r1, '2026-12-05').vencida, true);
-    assert.equal(arsopDeadline({ estado: 'pendiente', fechaLimite: 'invalida' }, '2026-12-05').etiqueta, 'Vence hoy');
-
-    assert.throws(() => updateArsopRequest(p1, r1.id, { estado: /** @type {any} */ ('invalido') }));
-    assert.throws(() => updateArsopRequest(p1, r1.id, { estado: 'resuelta', resolucion: 'ok' }));
-    assert.throws(() => updateArsopRequest(p1, 'inexistente', { estado: 'en_tramite' }));
-
-    const { patient: p1b, request: r1b } = updateArsopRequest(p1, r1.id, { estado: 'en_tramite', at: 2500 });
-    assert.equal(r1b.estado, 'en_tramite');
-    const { patient: p2, request: r2 } = updateArsopRequest(p1b, r1.id, {
-      estado: 'resuelta',
-      resolucion: 'Expediente entregado por OIRS.',
-      fechaResolucion: '2026-11-20',
-      at: 3000,
-    });
-    assert.equal(r2.estado, 'resuelta');
-    assert.equal(arsopDeadline(r2, '2026-12-20').cerrada, true);
-    // Rechazada sin fechaResolucion usa la existente o la del día.
-    const { request: r2rej } = updateArsopRequest(p2, r1.id, { estado: 'rechazada', at: 3500 });
-    assert.equal(r2rej.fechaResolucion, '2026-11-20');
-
-    const { patient: p3 } = addArsopRequest(p2, {
-      tipo: 'oposicion',
-      detalle: 'Oposición al tratamiento en estadísticas.',
-      fechaIngreso: '2026-11-01',
-      at: 4000,
-    });
-    // Una solicitud por vencer (3 días) y una con fechaIngreso inválida (usa todayIso).
-    const { patient: p4 } = addArsopRequest(p3, {
-      tipo: 'acceso',
-      detalle: 'Copia de exámenes de la última ronda.',
-      fechaIngreso: '2026-11-08',
-      at: 4000,
-    });
-    const { request: rDef } = addArsopRequest(p4, {
-      tipo: 'bloqueo',
-      detalle: 'Bloqueo preventivo mientras se verifica.',
-      fechaIngreso: 'no-fecha',
-      at: Date.parse('2026-12-05T12:00:00Z'),
-    });
-    assert.equal(rDef.fechaIngreso, '2026-12-05');
-
-    const all = allArsopRequests([p4]);
-    const sum = arsopSummary(all, '2026-12-05');
-    assert.equal(sum.total, 3);
-    assert.equal(sum.pendientes, 2);
-    assert.equal(sum.vencidas, 1);
-    assert.equal(sum.porVencer, 1);
   });
 
   test('auditoría histórica filtrada por paciente (?obj=...) funciona sin tope de 62 días', async () => {
@@ -504,60 +328,18 @@ describe('M-12: Segregación de roles en servidor, secretos separados, PBKDF2 60
       ).status,
       401,
     );
-    // acceptConfidentiality actualiza usuario en sesión y copia local.
-    await sess.acceptConfidentiality(PRIVACY_NOTICE_VERSION);
-    assert.equal(sess.user?.confidencialidadVersion, PRIVACY_NOTICE_VERSION);
     // rewrapTeamKey sobre bóveda cerrada no falla; abierta sin keepUid limpia cuentas.
     const closedVault = createPcVault({ storage: memoryStorage(), name: 'v_closed', targets: [] });
     await closedVault.rewrapTeamKey({ teamKeyB64: env.team.encKey });
     await vault.rewrapTeamKey({ teamKeyB64: env.team.encKey });
 
-    // Crear un segundo usuario activo y rotar K: se re-envuelve admin, se re-cifran perfiles y se cierra sesión del otro.
-    const u2 = newUserId();
-    const p2 = await env.call('preparar', { token: sess.token() || '', body: { id: u2 } });
-    const c2 = await credentialsFor({
-      password: 'TEMP3-23456',
-      teamKeyB64: env.team.encKey,
-      uid: u2,
-      complemento: p2.body.complemento,
-      iterations: 100_000,
-    });
-    const prof2 = await encryptProfile(await importEncKey(env.team.encKey), u2, {
-      nombre: 'Dr. Visitante',
-      rut: '12345678-5',
-      rol: 'medico',
-    });
-    await env.call('crear', {
-      token: sess.token() || '',
-      body: { id: u2, rut: '12.345.678-5', rol: 'medico', admin: false, perfil: prof2, ...c2 },
-    });
-
-    const newTeam = await deriveTeamKeys(generatePassphrase(), 1000);
-    const rotated = await sess.rotateTeamKey({
-      currentPassword: env.admin.password,
-      newTeamKeyB64: newTeam.encKey,
-      activeUsers: [
-        { id: env.admin.uid, nombre: 'Dra. Admin', rut: '31234565-K', rol: 'medico' },
-        { id: u2, nombre: 'Dr. Visitante', rut: '12345678-5', rol: 'medico' },
-      ],
-    });
-    assert.equal(rotated.actualizadas, 1);
-    assert.equal(rotated.issued.length, 1);
-    assert.equal(localStore.loadSyncConfig()?.encKey, newTeam.encKey);
-
-    // El perfil de u2 en el servidor ahora se descifra SOLO con newTeam.encKey (NO con la llave vieja).
-    const usersAfter = await env.call('usuarios', { token: sess.token() || '' });
-    const u2Server = usersAfter.body.usuarios.find((/** @type {{id: string}} */ x) => x.id === u2);
-    const decNew = await decryptProfile(await importEncKey(newTeam.encKey), u2, u2Server.perfil);
-    assert.equal(decNew.nombre, 'Dr. Visitante');
-    await assert.rejects(async () => decryptProfile(await importEncKey(env.team.encKey), u2, u2Server.perfil));
-
     // wrapTeamKey / unwrapTeamKey ida y vuelta.
+    const newTeam = await deriveTeamKeys(generatePassphrase(), 1000);
     const dCheck = await deriveAccountSecrets(env.admin.password, 'A'.repeat(22) + '==', 100_000);
     const w = await wrapTeamKey(newTeam.encKey, { envoltura: dCheck.envoltura, complemento: 'cc'.repeat(32), uid: env.admin.uid });
     assert.equal(await unwrapTeamKey(w, { envoltura: dCheck.envoltura, complemento: 'cc'.repeat(32), uid: env.admin.uid }), newTeam.encKey);
 
-    const rows = sessionRows([{ id: 's1', uid: u2, inicio: 1000, ultimo: 2000, exp: 9000, fin: 3000, motivo: 'rotacion_clave' }], {
+    const rows = sessionRows([{ id: 's1', uid: 'u_2', inicio: 1000, ultimo: 2000, exp: 9000, fin: 3000, motivo: 'rotacion_clave' }], {
       userName: () => 'Dr. Visitante',
     });
     assert.equal(rows[0].estado, 'rotación de llave del equipo');

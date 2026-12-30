@@ -3,15 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankRecord, normalizeRecord, validateRecord, voidRecord } from '../src/core/record.js';
 import { isClosedRecord, isInEloisa, isImmutableRecord } from '../src/core/fields.js';
-import {
-  closeRecord,
-  addAddendum,
-  recordAddenda,
-  formatAddendaLines,
-  markEloisa,
-  purgeCandidates,
-  buildPurgeCertificate,
-} from '../src/core/lifecycle.js';
+import { closeRecord, addAddendum, recordAddenda, formatAddendaLines, markEloisa } from '../src/core/lifecycle.js';
 import { isAttended, patientFromRecord } from '../src/core/patient.js';
 import { makeMedico } from '../src/core/catalog.js';
 import { auditLabel, shortValue, makeAuditEntry } from '../src/core/audit.js';
@@ -36,7 +28,6 @@ import { deriveTeamKeys, tokenHash } from '../src/sync/crypto.js';
 import { credentialsFor, encryptProfile } from '../src/sync/accountCrypto.js';
 import { totpAt } from '../src/lib/totp.js';
 import { readZip } from '../src/lib/zip.js';
-import { sha256, toHex } from '../src/lib/sha256.js';
 
 const TEMPLATE = new Uint8Array(readFileSync(new URL('../src/specialties/oftalmologia/plantilla.pdf', import.meta.url)));
 
@@ -146,71 +137,17 @@ describe('M-06: cierre clínico, adendas fechadas, conciliación Eloísa y purga
     assert.ok(pdfOft.pages >= 2);
   });
 
-  test('purgeCandidates nunca incluye pendientes ni anuladas, y buildPurgeCertificate genera SHA-256 verificable y minimizado', () => {
-    const oldEloisa = markEloisa(attendedRecord({ id: 'a_old', f: { operativo: 'Ronda A', fecha_atencion: '2026-08-01' } }), {
-      folio: 'EPI-100',
-      at: Date.UTC(2026, 7, 10, 12, 0),
-    });
+  test('markEloisa registra sello de volcado, folio y eventos de auditoría', () => {
     const recentEloisa = markEloisa(attendedRecord({ id: 'a_new', f: { operativo: 'Ronda A', fecha_atencion: '2026-11-10' } }), {
       folio: 'EPI-200',
       at: Date.UTC(2026, 10, 12, 12, 0),
     });
-    const pending = attendedRecord({ id: 'a_pend', f: { operativo: 'Ronda A', fecha_atencion: '2026-07-01' } });
-    const voided = voidRecord(attendedRecord({ id: 'a_void', f: { operativo: 'Ronda A' } }), { motivo: 'Duplicada', at: 2000 });
-    const otherOp = markEloisa(attendedRecord({ id: 'a_other', f: { operativo: 'Ronda B', fecha_atencion: '2026-08-01' } }), {
-      at: Date.UTC(2026, 7, 10, 12, 0),
-    });
-
-    const now = new Date('2026-11-20T12:00:00Z');
-    const res = purgeCandidates([oldEloisa, recentEloisa, pending, voided, otherOp], { operativo: 'Ronda A', minAgeDays: 60, now });
-    assert.deepEqual(
-      res.eligible.map((r) => r.id),
-      ['a_old'],
-    );
-    assert.deepEqual(
-      res.skippedRecent.map((r) => r.id),
-      ['a_new'],
-    );
-    assert.deepEqual(
-      res.skippedPending.map((r) => r.id),
-      ['a_pend'],
-    );
-    assert.deepEqual(
-      res.skippedVoided.map((r) => r.id),
-      ['a_void'],
-    );
-
-    const cert = buildPurgeCertificate({
-      records: res.eligible,
-      operativo: 'Ronda A',
-      minAgeDays: 60,
-      autor: 'Dr. Admin',
-      autorId: 'u_admin',
-      equipo: 'Box 1',
-      now,
-    });
-    assert.match(cert.fileName, /^acta_purga_Ronda_A_2026-11-20\.txt$/);
-    // Purga por defecto (todos los operativos, sin metadatos opcionales, eloisa_en no-ISO).
-    const noIsoEloisa = normalizeRecord({
-      ...attendedRecord({ id: '', f: { operativo: '', fecha_atencion: '' } }),
-      f: { motivo_consulta: 'Control', eloisa_en: 'si' },
-    });
-    assert.equal(purgeCandidates([noIsoEloisa], { minAgeDays: 0, now }).eligible.length, 1);
-    const minCert = buildPurgeCertificate({ records: [noIsoEloisa], now });
-    assert.match(minCert.fileName, /^acta_purga_todos_/);
-    assert.match(minCert.text, /No especificado/);
-    assert.match(cert.text, /a_old/);
-    assert.match(cert.text, /EPI-100/);
-    assert.doesNotMatch(cert.text, /Ana Torres/, 'minimización: sin nombres de pacientes');
-    assert.doesNotMatch(cert.text, /12\.345\.678-5/, 'minimización: sin RUT de pacientes');
-    const [body] = cert.text.split('\nSHA-256 (integridad del cuerpo): ');
-    assert.equal(toHex(sha256(body)), cert.sha256);
-
+    assert.equal(isInEloisa(recentEloisa), true);
+    assert.equal(recentEloisa.f.eloisa_folio, 'EPI-200');
     assert.ok(CLIENT_EVENTS.includes('atencion.cerrar'));
     assert.ok(CLIENT_EVENTS.includes('atencion.adenda'));
     assert.ok(CLIENT_EVENTS.includes('atencion.eloisa'));
-    assert.ok(CLIENT_EVENTS.includes('operativo.purgar'));
-    assert.ok(EVENT_INFO['operativo.purgar']);
+    assert.ok(EVENT_INFO['atencion.eloisa']);
   });
 });
 

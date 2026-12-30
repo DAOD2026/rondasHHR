@@ -78,16 +78,12 @@ const PEDRO = `Pedro Sin Rut ${SUFIJO}`;
 test('trabajo simultáneo: ingreso desde Pacientes, médico y mediciones en tres PC', async ({ browser }) => {
   const ctxs = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
   const [adm, med, enf] = await Promise.all(ctxs.map((c) => c.newPage()));
-  for (const [P, name] of [
-    [adm, 'Admisión'],
-    [med, 'Box médico'],
-    [enf, 'Enfermería'],
+  for (const [P, rut, nombre] of [
+    [adm, '31.234.565-K', 'Admisión'],
+    [med, '11.111.111-1', 'Box médico'],
+    [enf, '22.222.222-2', 'Enfermería'],
   ]) {
-    await openApp(P);
-    await tab(P, 'Ajustes');
-    await P.locator('#setDevice').fill(name);
-    await P.locator('#setDevice').blur();
-    await activateSync(P);
+    await activateSync(P, { rut, nombre });
   }
 
   // 1. Admisión ingresa a dos pacientes en lista «Por atender» desde Pacientes.

@@ -93,7 +93,7 @@ Si solo necesitas probar o usar la app en un equipo aislado, abre **`dist/Hoja_A
 | **Atención** | Formulario clínico con autoguardado, historial previo del paciente, validación bloqueante de RUT, alertas de edad/PIO y aviso de duplicado en el mismo día. |
 | **Pacientes** | Ficha maestra por paciente (ID determinista por RUT válido; ID aleatorio para pacientes sin RUT para evitar mezclar homónimos) y detección de posibles duplicados con confirmación explícita antes de unir. |
 | **Reportes** | Indicadores por operativo y fechas + exportación a Excel, ZIP de PDFs y datos seudonimizados. |
-| **Ajustes** (logo del hospital) | Chequeo previo al operativo, modo práctica, bloqueo con PIN, perfiles, operativos, sincronización, cuentas de usuario y respaldos. |
+| **Ajustes** (logo del hospital) | Mi sesión (cambio de clave, 2FA opcional, bloqueo automático por inactividad), PDF/nota, modo práctica, operativos, procedimientos, respaldos, usuarios y registro de accesos. |
 
 - **Formularios del paciente (botón circular inferior derecho):** Constancia GES (7 patologías oftalmológicas oficiales, ver [docs/CONSTANCIA_GES.md](docs/CONSTANCIA_GES.md)), IPD y Receta para lentes ([docs/RECETA_LENTES.md](docs/RECETA_LENTES.md)), con autoguardado y hora de Rapa Nui.
 - **Adjuntos:** imágenes, PDF o Word por atención (viajan cifrados) y opción de descargar el PDF **«Con anexos»**.

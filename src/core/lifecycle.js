@@ -1,17 +1,13 @@
 /**
- * Ciclo de vida clínico y retención controlada (M-06 — Ley 20.584 / DS 41 / Ley 21.719):
+ * Ciclo de vida clínico (M-06 — Ley 20.584 / DS 41):
  *  - Cierre clínico inmutable (`cerrada_en`): tras cerrar, el registro queda en solo lectura.
  *  - Adendas fechadas y firmadas (`f.adenda_<id>`): solo se agregan; se sincronizan campo a campo sin sobrescribirse.
  *  - Conciliación con Eloísa (`eloisa_en`, `eloisa_folio`): trazabilidad del volcado a la ficha oficial.
- *  - Purga controlada (Opción A): solo atenciones ya volcadas a Eloísa y con antigüedad >= minAgeDays,
- *    con Acta de Purga verificable por SHA-256 (sin nombres ni RUT: minimización de datos).
  */
-import { APP, ESPECIALIDAD } from '../config/catalogs.js';
-import { sha256, toHex } from '../lib/sha256.js';
 import { normalizeRecord } from './record.js';
 import { isAttended } from './patient.js';
-import { isVoidedRecord, isClosedRecord, isInEloisa, ADDENDUM_PREFIX } from './fields.js';
-import { fmtDate, fmtDateTime, daysBetween, todayIso, isIsoDate, fileSafe } from './format.js';
+import { isVoidedRecord, isClosedRecord, ADDENDUM_PREFIX } from './fields.js';
+import { fmtDateTime } from './format.js';
 
 /** @typedef {import('../domain').Atencion} Atencion */
 /** @typedef {{id: string, at: number, autor: string, autorId: string, texto: string}} AdendaClinica */
@@ -148,96 +144,4 @@ export function markEloisa(rec, { folio = '', autor = '', autorId = '', at = Dat
   setStamped(r, 'eloisa_folio', folio, stamp);
   r.updated = stamp;
   return normalizeRecord(r);
-}
-
-/**
- * Antigüedad en días desde el volcado a Eloísa (o desde la fecha de atención si el sello ISO falta).
- * @param {{f?: Record<string, string | undefined>}} r
- * @param {string} today
- */
-function eloisaAgeDays(r, today) {
-  const iso = (r.f?.eloisa_en || '').slice(0, 10);
-  const ref = isIsoDate(iso) ? iso : isIsoDate(r.f?.fecha_atencion) ? r.f.fecha_atencion : today;
-  return Math.max(0, daysBetween(ref, today));
-}
-
-/** Clasifica una atención para la purga controlada. @param {Atencion} r @param {number} minDays @param {string} today */
-function purgeBucket(r, minDays, today) {
-  if (isVoidedRecord(r)) return 'skippedVoided';
-  if (!isInEloisa(r)) return 'skippedPending';
-  return eloisaAgeDays(r, today) >= minDays ? 'eligible' : 'skippedRecent';
-}
-
-/**
- * Clasifica las atenciones de un operativo (o de todos) para purga controlada.
- * Invariante de seguridad: las atenciones sin conciliar en Eloísa y las anuladas NUNCA entran en `eligible`.
- * @template {Atencion} T
- * @param {T[]} records
- * @param {{operativo?: string, minAgeDays?: number, now?: Date}} [o]
- * @returns {{eligible: T[], skippedPending: T[], skippedRecent: T[], skippedVoided: T[]}}
- */
-export function purgeCandidates(records, { operativo = '', minAgeDays = 60, now = new Date() } = {}) {
-  const today = todayIso(now);
-  const minDays = Math.max(0, Number(minAgeDays) || 0);
-  /** @type {{eligible: T[], skippedPending: T[], skippedRecent: T[], skippedVoided: T[]}} */
-  const buckets = { eligible: [], skippedPending: [], skippedRecent: [], skippedVoided: [] };
-  for (const r of records) {
-    if (operativo && (r.f?.operativo || '') !== operativo) continue;
-    buckets[purgeBucket(r, minDays, today)].push(r);
-  }
-  return buckets;
-}
-
-/** Línea minimizada de una atención purgada (sin nombre ni RUT). @param {Atencion} r */
-function purgeRowLine(r) {
-  const f = r.f || {};
-  const volcada = f.eloisa_en ? fmtDateTime(new Date(f.eloisa_en)) : 'sin sello';
-  return `- ${r.id || 'sin_id'} | ${fmtDate(f.fecha_atencion) || 'sin fecha'} | ${f.operativo || 'Sin operativo'} | ${volcada} | ${f.eloisa_folio || '—'}`;
-}
-
-/** Formatea responsable y ámbito para el encabezado del Acta de Purga. @param {{autor?: string, autorId?: string, equipo?: string, operativo?: string, minAgeDays?: number}} o */
-function purgeMetaLines({ autor = '', autorId = '', equipo = '', operativo = '', minAgeDays = 0 }) {
-  return [
-    `Responsable: ${autor || 'No especificado'}${autorId ? ` (${autorId})` : ''}`,
-    `Equipo: ${equipo || 'No especificado'}`,
-    `Ámbito: ${operativo || 'Todos los operativos'}`,
-    `Antigüedad mínima en Eloísa: ${Math.max(0, Number(minAgeDays) || 0)} días`,
-  ];
-}
-
-/**
- * Construye el Acta de Purga Controlada verificable por SHA-256 (minimizada: sin nombres ni RUT).
- * @param {{records: Atencion[], operativo?: string, minAgeDays?: number, autor?: string, autorId?: string, equipo?: string, now?: Date}} o
- * @returns {{text: string, sha256: string, fileName: string}}
- */
-export function buildPurgeCertificate({
-  records,
-  operativo = '',
-  minAgeDays = 0,
-  autor = '',
-  autorId = '',
-  equipo = '',
-  now = new Date(),
-}) {
-  const lines = [
-    'ACTA DE PURGA CONTROLADA — SATÉLITE DE RONDAS Y OPERATIVOS',
-    '============================================================',
-    `Establecimiento: ${APP.establecimiento}`,
-    `Especialidad: ${ESPECIALIDAD.nombre} (v${APP.version})`,
-    `Fecha y hora de purga: ${fmtDateTime(now)} (${now.toISOString()})`,
-    ...purgeMetaLines({ autor, autorId, equipo, operativo, minAgeDays }),
-    `Total de atenciones purgadas: ${records.length}`,
-    '',
-    'Nota de cumplimiento (Ley 21.719 / Ley 20.584 / DS 41):',
-    'Solo se purgan atenciones previamente marcadas como volcadas a la ficha oficial Eloísa.',
-    'Este certificado omite nombres y RUT (minimización) y registra únicamente IDs de atención y folios.',
-    '',
-    'DETALLE DE REGISTROS PURGADOS (ID | Fecha atención | Operativo | Volcada a Eloísa | Folio Eloísa):',
-    ...records.map(purgeRowLine),
-  ];
-  const body = lines.join('\n') + '\n';
-  const digest = toHex(sha256(body));
-  const text = `${body}\nSHA-256 (integridad del cuerpo): ${digest}\n`;
-  const scope = operativo ? fileSafe(operativo, 30) : 'todos';
-  return { text, sha256: digest, fileName: `acta_purga_${scope}_${todayIso(now)}.txt` };
 }

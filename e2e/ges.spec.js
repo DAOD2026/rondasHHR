@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { openApp, fillPatient, save, ajustes, tab } from './helpers.js';
+import { openApp, fillPatient, save, tab, activateSync } from './helpers.js';
 import { GES_PATOLOGIAS } from '../src/specialties/oftalmologia/config.js';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
@@ -87,24 +87,14 @@ test('GES se descarga sin red y el modo práctica conserva el prefijo en el arch
   expect(download.suggestedFilename()).toMatch(/^PRACTICA_Constancia_GES_/);
 });
 
-test('bloquear por inactividad descarta la constancia y sus datos antes de volver a la sesión', async ({ page }) => {
-  await page.clock.install();
+test('bloquear la sesión descarta la constancia y sus datos antes de volver a entrar', async ({ page }) => {
   await openApp(page);
-  await ajustes(page, 'Este equipo');
-  await page.locator('#pinSet').click();
-  await page.locator('#dlg_pin').fill('4821');
-  await page.locator('#dlg_pin2').fill('4821');
-  await page.locator('#dlgOk').click();
-  await page.getByRole('button', { name: 'Listo', exact: true }).click();
+  await activateSync(page);
   await tab(page, 'Atención');
   await fillPatient(page, { nombre: 'Paciente GES Privado', rut: '12.345.678-5' });
   const dlg = await openGes(page);
   await expect(dlg).toBeVisible();
-  await page.clock.fastForward('10:30');
-  await expect(page.locator('#lockDlg')).toBeVisible();
-  await expect(dlg).toHaveCount(0);
-  await page.locator('#lockPin').fill('4821');
-  await page.locator('#lockGo').click();
-  await expect(page.locator('#lockDlg')).toBeHidden();
+  await page.locator('#lockNow').evaluate((el) => el.click());
+  await expect(page.locator('#loginDlg')).toBeVisible({ timeout: 20_000 });
   await expect(dlg).toHaveCount(0);
 });

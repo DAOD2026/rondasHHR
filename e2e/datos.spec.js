@@ -19,11 +19,8 @@ test('migra a IndexedDB las atenciones guardadas por versiones anteriores', asyn
   await expect(page.locator('.prow', { hasText: 'Paciente Antiguo' })).toBeVisible();
 });
 
-test('historial de cambios con el nombre del equipo', async ({ page }) => {
-  await openApp(page);
-  await tab(page, 'Ajustes');
-  await page.locator('#setDevice').fill('Box Prueba');
-  await page.locator('#setDevice').blur();
+test('historial de cambios con la identidad de la cuenta', async ({ page }) => {
+  await activateSync(page, { rut: '31.234.565-K', nombre: 'Box Prueba' });
   await tab(page, 'Atención');
   await fillPatient(page, { nombre: 'Con Historial' });
   await save(page);
@@ -45,15 +42,11 @@ test('el historial incluye lo que grabó otro equipo', async ({ browser }) => {
   const pcB = await browser.newContext();
   const A = await pcA.newPage();
   const B = await pcB.newPage();
-  for (const [P, name] of [
-    [A, 'Box A'],
-    [B, 'Box B'],
+  for (const [P, rut, nombre] of [
+    [A, '31.234.565-K', 'Box A'],
+    [B, '11.111.111-1', 'Box B'],
   ]) {
-    await openApp(P);
-    await tab(P, 'Ajustes');
-    await P.locator('#setDevice').fill(name);
-    await P.locator('#setDevice').blur();
-    await activateSync(P);
+    await activateSync(P, { rut, nombre });
   }
   await tab(A, 'Atención');
   await fillPatient(A, { nombre: 'Historial Compartido' });
@@ -77,15 +70,11 @@ test('el historial incluye lo que grabó otro equipo', async ({ browser }) => {
 test('la atención abierta avisa qué cambió otro equipo (y quién) y resalta el campo', async ({ browser }) => {
   const [ca, cb] = await Promise.all([browser.newContext(), browser.newContext()]);
   const [A, B] = await Promise.all([ca.newPage(), cb.newPage()]);
-  for (const [P, name] of [
-    [A, 'Box A'],
-    [B, 'Box B'],
+  for (const [P, rut, nombre] of [
+    [A, '31.234.565-K', 'Box A'],
+    [B, '11.111.111-1', 'Box B'],
   ]) {
-    await openApp(P);
-    await tab(P, 'Ajustes');
-    await P.locator('#setDevice').fill(name);
-    await P.locator('#setDevice').blur();
-    await activateSync(P);
+    await activateSync(P, { rut, nombre });
   }
   await tab(A, 'Atención');
   await fillPatient(A, { nombre: 'Abierta En Dos' });

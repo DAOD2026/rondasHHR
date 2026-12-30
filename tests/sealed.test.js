@@ -240,34 +240,17 @@ test('cifrado local siempre activo: dispositivo sin cuentas ni PIN, paso a PIN/r
   assert.equal(await v2.ensureLocalEncryption(), true);
   assert.deepEqual(await b2.backend.getAll('pacientes'), [ficha]);
 
-  // 3. Activar PIN: elimina el estuche de dispositivo y la llave de dispositivo; al recargar exige PIN.
-  await v2.protectWithPin({ pin: '4821', recoveryCode: 'ABCD-EFGH-2345', teamKeyB64: K1 });
-  assert.equal(v2.hasDeviceEnvelope, false);
-  assert.equal(await devStore.get(), null);
+  // 3. Activar cuentas desde modo dispositivo: hereda D, quita estuche de dispositivo y exige cuenta/equipo.
   const b3 = sealedBackend(inner, { locked: true });
   const s3 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
   const v3 = mkVault(b3, s3);
-  assert.equal(await v3.ensureLocalEncryption(), false, 'con PIN no se abre sola');
-  assert.equal(await v3.unlockWithPin('0000'), false);
-  assert.equal(await v3.unlockWithPin('4821'), true);
+  await v3.unlockOnline({ teamKeyB64: K1, uid: 'uA', local: LOCAL_A });
+  assert.equal(v3.hasDeviceEnvelope, false);
+  assert.equal(await devStore.get(), null);
   assert.deepEqual(await b3.backend.getAll('pacientes'), [ficha]);
-
-  // 4. Recuperación con código o clave del equipo y quitar PIN (sigue cifrado con dispositivo).
+  // Con cuenta activa, ensureLocalEncryption no reabre sin credenciales.
   const b4 = sealedBackend(inner, { locked: true });
   const s4 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
   const v4 = mkVault(b4, s4);
-  assert.equal(await v4.unlockWithRecovery({ code: 'XXXX-XXXX-XXXX' }), false);
-  assert.equal(await v4.unlockWithRecovery({ code: 'abcd-efgh-2345' }), true);
-  await v4.unprotectPin();
-  assert.equal(v4.hasDeviceEnvelope, true);
-  assert.ok(await devStore.get());
-
-  // 5. Activar cuentas desde modo dispositivo: hereda D, quita estuche de dispositivo y exige cuenta/equipo.
-  const b5 = sealedBackend(inner, { locked: true });
-  const s5 = sealedStorage(base, ['oft_borrador_v1'], { locked: true });
-  const v5 = mkVault(b5, s5);
-  await v5.unlockOnline({ teamKeyB64: K1, uid: 'uA', local: LOCAL_A });
-  assert.equal(v5.hasDeviceEnvelope, false);
-  assert.equal(await devStore.get(), null);
-  assert.deepEqual(await b5.backend.getAll('pacientes'), [ficha]);
+  assert.equal(await v4.ensureLocalEncryption(), false);
 });

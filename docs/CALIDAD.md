@@ -36,7 +36,7 @@ npm run elementos # tipo de cada elemento de la plantilla, por su id (src/ui/ele
 - **Validación** (`src/core/record.js`): `validateRecord` separa identidad, fechas y datos demográficos.
 - **PDF de la atención** (`src/specialties/oftalmologia/pdf.js`): las funciones para llenar campos pasan a `createFiller` y cada sección de la hoja es una función (`fillHeader`, `fillExam`, `fillObservations`, `fillPlan`, `fillChecks`).
 - **Excel seudonimizado**: cada columna define encabezado y valor juntos (`wideColumns`), así no se pueden desalinear.
-- **Chequeo del equipo** (`src/ui/checkView.js`): una función por punto revisado.
+- **Sincronización** (`src/ui/syncController.js`): motor automático ligado a la sesión.
 - **Sincronizar** (`src/ui/syncController.js`, 2.24.0): `syncNow` (25) solo orquesta; las dos pasadas (`syncSpaces`), lo que dijo el servidor (`checkServer`) y el mensaje de cada error (`syncFailed`) son funciones aparte.
 - **Huella de contenido** (`src/core/merge.js`): una cadena de `if` por tipo pasó a una tabla `CONTENT_OF` (tipo → qué cuenta como contenido).
 - **Aplicar lo bajado** (`src/sync/protocol.js`): `applyPulled` usa `replacesLocal` (¿gana lo bajado?) y `resolvePulled` (fusión y si hay que volver a subir).

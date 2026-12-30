@@ -1,5 +1,5 @@
 /**
- * Pestaña Ajustes: lista de procedimientos, opciones de PDF/nota, respaldo y zona de cuidado.
+ * Pestaña Ajustes: lista de procedimientos, opciones de PDF/nota y respaldo.
  */
 import { DEFAULT_PROCS } from '../specialties/activa/config.js';
 import { todayIso } from '../core/format.js';
@@ -11,18 +11,12 @@ import {
   encryptBackupBytes,
   decryptBackupBytes,
 } from '../core/backupCrypto.js';
-import { can, PERMISSIONS } from '../core/permissions.js';
-import { purgeCandidates, buildPurgeCertificate } from '../core/lifecycle.js';
-import { clock } from '../core/clock.js';
-import { blankRecord } from '../core/record.js';
 import { fmtSize } from '../core/attachments.js';
-import { createSecret } from '../core/pseudonym.js';
 import { utf8 } from '../lib/sha256.js';
 import { $, download, toast } from './dom.js';
 import { uiAlert, uiConfirm } from './modal.js';
 import { openDialog } from './dialog.js';
 import { html, setHtml } from './html.js';
-import { TOPICS } from './events.js';
 
 /** @param {import('./context.js').AppContext} ctx */
 export function initSettingsView(ctx) {
@@ -82,12 +76,11 @@ export function initSettingsView(ctx) {
       pdfFlatten: $('#setFlatten').checked,
       pdfFooter: $('#setFooter').checked,
       notaPie: $('#setPie').value,
-      deviceName: $('#setDevice').value.trim(),
     };
     ctx.store.saveSettings(ctx.settings);
   };
   ['#setFlatten', '#setFooter'].forEach((s) => $(s).addEventListener('change', saveSettings));
-  ['#setPie', '#setDevice'].forEach((s) => $(s).addEventListener('change', saveSettings));
+  $('#setPie').addEventListener('change', saveSettings);
 
   $('#bkExp').addEventListener('click', () => void startBackupExport(ctx));
   $('#bkImpBtn').addEventListener('click', () => $('#bkImp').click());
@@ -97,42 +90,6 @@ export function initSettingsView(ctx) {
     input.value = '';
     if (!file) return;
     await runBackupImport(ctx, file);
-  });
-
-  $('#purgeOp').addEventListener('change', () => updatePurgePreview(ctx));
-  $('#purgeDays').addEventListener('change', () => updatePurgePreview(ctx));
-  $('#purgeBtn').addEventListener('click', () => void runControlledPurge(ctx));
-  ctx.on(TOPICS.DATOS, () => renderPurgeControls(ctx));
-
-  $('#anRegen').addEventListener('click', async () => {
-    const ok = await uiConfirm({
-      title: 'Nueva clave de seudonimización',
-      message:
-        'Con una clave nueva, los mismos pacientes tendrán códigos distintos en las próximas exportaciones, y las anteriores ya no coincidirán.',
-      tone: 'warn',
-      okLabel: 'Generar clave nueva',
-    });
-    if (!ok) return;
-    ctx.store.saveSecret(createSecret());
-    ctx.reload();
-    toast('Nueva clave generada');
-  });
-  $('#wipe').addEventListener('click', async () => {
-    const n = ctx.records.length;
-    if (!n) return toast('No hay atenciones que borrar');
-    const syncNote = ctx.sync?.enabled
-      ? '\n\nSolo se borran en ESTE equipo: con la sincronización activa, las atenciones de los demás equipos se volverán a descargar.'
-      : '';
-    const ok = await uiConfirm({
-      title: 'Borrar atenciones de este equipo',
-      message: `Se borrarán las ${n} atenciones guardadas en este equipo. Descarga un respaldo antes.${syncNote}`,
-      tone: 'danger',
-      okLabel: `Borrar ${n} atenciones`,
-    });
-    if (ok) {
-      ctx.store.saveRecords([]);
-      ctx.reload();
-    }
   });
 }
 
@@ -398,96 +355,4 @@ export function renderSettings(ctx) {
   $('#setFlatten').checked = !!ctx.settings.pdfFlatten;
   $('#setFooter').checked = !!ctx.settings.pdfFooter;
   $('#setPie').value = ctx.settings.notaPie || '';
-  $('#setDevice').value = ctx.settings.deviceName || '';
-  renderPurgeControls(ctx);
-}
-
-/** Rellena el selector de operativos para purga controlada y actualiza el resumen previo. @param {import('./context.js').AppContext} ctx */
-function renderPurgeControls(ctx) {
-  const sel = $('#purgeOp');
-  const cur = sel.value;
-  const ops = [...new Set([...ctx.operativos.map((o) => o.nombre), ...ctx.records.map((r) => r.f?.operativo).filter(Boolean)])].sort(
-    (a, b) => a.localeCompare(b, 'es'),
-  );
-  setHtml(sel, html`<option value="">Todos los operativos</option>${ops.map((o) => html`<option value="${o}">${o}</option>`)}`);
-  sel.value = ops.includes(cur) ? cur : '';
-  updatePurgePreview(ctx);
-}
-
-/** Calcula y muestra cuántas atenciones cumplen criterio de purga (y cuántas quedan protegidas). @param {import('./context.js').AppContext} ctx */
-function updatePurgePreview(ctx) {
-  const operativo = $('#purgeOp').value;
-  const minAgeDays = Number($('#purgeDays').value) || 0;
-  const { eligible, skippedPending, skippedRecent } = purgeCandidates(ctx.records, { operativo, minAgeDays });
-  const parts = [
-    `${eligible.length} elegible(s) para purga`,
-    skippedPending.length && `${skippedPending.length} pendiente(s) de Eloísa (protegidas)`,
-    skippedRecent.length && `${skippedRecent.length} volcada(s) hace menos de ${minAgeDays} días (conservadas)`,
-  ].filter(Boolean);
-  $('#purgePreview').textContent = parts.join(' · ') + '.';
-  $('#purgeBtn').disabled = !eligible.length;
-}
-
-/** Elimina del almacenamiento local las atenciones purgadas, registra tombstones y limpia borrador/adjuntos. @param {import('./context.js').AppContext} ctx @param {import('../domain').AtencionGuardada[]} eligible */
-function executePurgeDeletion(ctx, eligible) {
-  const purgedIds = new Set(eligible.map((r) => r.id));
-  const done = ctx.persist(() => {
-    for (const r of eligible) {
-      ctx.records = ctx.store.deleteRecord(r.id);
-      ctx.store.addTombstone(r.id, Math.max(clock.tick(), (r.updated || 0) + 1));
-    }
-  });
-  if (!done) return false;
-  for (const r of eligible) ctx.removeAttachmentsOf(ctx.store.loadAttachments(r.id));
-  if (ctx.rec.id && purgedIds.has(ctx.rec.id)) {
-    ctx.rec = blankRecord(ctx.store.loadMedico());
-    ctx.snap = structuredClone(ctx.rec);
-    ctx.dirty = false;
-    ctx.persist(() => ctx.store.saveDraft(ctx.rec));
-  }
-  return true;
-}
-
-/** Pide confirmación al administrador mostrando elegibles y protegidas. @param {{eligibleCount: number, pendingCount: number, operativo: string}} o */
-function confirmControlledPurge({ eligibleCount, pendingCount, operativo }) {
-  const scope = operativo ? `del operativo «${operativo}»` : 'de todos los operativos';
-  const protectedNote = pendingCount
-    ? `\n\nQuedan protegidas (NO se borran) ${pendingCount} atención(es) pendientes de volcar a Eloísa.`
-    : '';
-  return uiConfirm({
-    title: 'Purga controlada de registros en Eloísa',
-    message: `Se descargará el Acta de Purga (con huella SHA-256) y luego se eliminarán ${eligibleCount} atención(es) ${scope} ya volcadas a Eloísa.${protectedNote}`,
-    tone: 'danger',
-    okLabel: `Purgar ${eligibleCount} atención(es)`,
-  });
-}
-
-/**
- * Ejecuta la purga controlada (Opción A): descarga Acta de Purga con SHA-256,
- * elimina únicamente registros ya marcados en Eloísa y registra auditoría.
- * @param {import('./context.js').AppContext} ctx
- */
-async function runControlledPurge(ctx) {
-  if (!can(ctx.accounts?.user, PERMISSIONS.AJUSTES)) return toast('Solo los administradores pueden ejecutar la purga controlada.');
-  const operativo = $('#purgeOp').value;
-  const minAgeDays = Number($('#purgeDays').value) || 0;
-  const { eligible, skippedPending } = purgeCandidates(ctx.records, { operativo, minAgeDays });
-  if (!eligible.length) return toast('No hay atenciones volcadas a Eloísa que cumplan el criterio.');
-  if (!(await confirmControlledPurge({ eligibleCount: eligible.length, pendingCount: skippedPending.length, operativo }))) return;
-  await ctx.ensureUser();
-  const author = ctx.author();
-  const cert = buildPurgeCertificate({
-    records: eligible,
-    operativo,
-    minAgeDays,
-    autor: author.autor || author.equipo,
-    autorId: author.autorId || author.equipoId,
-    equipo: author.equipo,
-  });
-  download(cert.text, cert.fileName, 'text/plain;charset=utf-8');
-  if (!executePurgeDeletion(ctx, eligible)) return;
-  ctx.accounts?.event('operativo.purgar', undefined, { n: eligible.length });
-  ctx.sync?.schedule();
-  ctx.reload();
-  toast(`Purga completada: ${eligible.length} atención(es) eliminada(s) y Acta descargada.`, 4500);
 }
