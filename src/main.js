@@ -27,7 +27,6 @@ import { initRutMarks } from './ui/rut.js';
 import { initUserView } from './ui/userView.js';
 import { isPractice, prefixedStorage, dbName, seedPractice, resetPractice, practiceUrl } from './ui/practice.js';
 import { uiConfirm } from './ui/modal.js';
-import { initCheckView, autoCheck } from './ui/checkView.js';
 import { createLock } from './ui/lock.js';
 import { startUpdateWatcher } from './ui/updateNotice.js';
 import { initErrorLog, logError } from './ui/errorLog.js';
@@ -37,8 +36,6 @@ import { createAccountsController } from './ui/accounts.js';
 import { initUsersView } from './ui/usersView.js';
 import { initSettingsSections } from './ui/settingsSections.js';
 import { initAuditView } from './ui/auditView.js';
-import { initPrivacyView } from './ui/privacyView.js';
-import { initArsopView } from './ui/arsopView.js';
 import { applyPermissions, guardActions } from './ui/permissionsView.js';
 import { TOPICS } from './ui/events.js';
 
@@ -208,11 +205,10 @@ async function main() {
     ctx.showTab(hasActiveAttention(ctx.rec) ? 't-at' : 't-reg');
   };
   ctx.accounts = createAccountsController(ctx, { vault: pcVault });
-  const lock = createLock(ctx, { vault: pcVault });
+  const lock = createLock(ctx);
   ctx.lock = lock;
   ctx.accounts.start(); // con cuentas activadas, muestra el ingreso (o recupera la sesión de la pestaña)
-  // Con PIN: abrir una pestaña nueva no bloquea las otras. Con cuentas, el ingreso ya protege.
-  if (!ctx.accounts.active) lock.lock({ broadcast: false });
+  if (practice) $('#prepCard').hidden = true;
   $('#practiceEnter').addEventListener('click', () => location.assign(practiceUrl(true)));
   $('#appVersion').textContent = 'v' + ctx.version;
   $('#appVersionAj').textContent = ctx.version;
@@ -226,14 +222,11 @@ async function main() {
   initCatalogView(ctx);
   initPatientDialogs(ctx);
   initUserView(ctx);
-  initCheckView(ctx);
   initRutMarks();
   initHeaderFit();
   initAttachmentsView(ctx);
   initUsersView(ctx);
   initAuditView(ctx);
-  initPrivacyView(ctx);
-  initArsopView(ctx);
   guardActions(ctx);
   ctx.applyPermissions = () => applyPermissions(ctx);
   ctx.on(TOPICS.CUENTA, () => applyPermissions(ctx));
@@ -293,8 +286,7 @@ async function main() {
   ctx.sync.start();
   registerServiceWorker();
   if (location.protocol !== 'file:') startUpdateWatcher(ctx);
-  // Primero quién registra (si hay perfiles), luego el chequeo si hace días que no se usa.
-  ctx.accounts.whenReady(() => lock.whenUnlocked(() => void ctx.askUserAtStart().then(() => autoCheck(ctx))));
+  ctx.accounts.whenReady(() => void ctx.askUserAtStart());
   // Termina de escribir lo pendiente al ocultar o cerrar la página.
   window.addEventListener('pagehide', () => {
     ctx.flushAutosave();

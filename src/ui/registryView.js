@@ -8,13 +8,11 @@ import { fmtDate, normalizeText, cleanRut, ageAt, isIsoDate, todayIso, isValidRu
 import { isAttended, patientLabel, isCanonicalPatient, findDuplicatePairs, isDeletedPatient, patientsById } from '../core/patient.js';
 import { activeRecords, isVoidedRecord } from '../core/record.js';
 import { isClosedRecord, isInEloisa } from '../core/fields.js';
-import { isPatientBlocked, arsopRequestsOf } from '../core/arsop.js';
 import { diagnosesList, proceduresDone } from '../specialties/activa/index.js';
 import { $, dataOf } from './dom.js';
 import { html, setHtml, join } from './html.js';
 import { icon } from './icons.js';
 import { openPatientDialog, openNewAttentionDialog } from './patientDialogs.js';
-import { openNewArsopDialog, togglePatientBlockDialog } from './arsopView.js';
 
 /** @typedef {import('./context.js').AppContext} AppContext */
 /** @typedef {import('../domain').AtencionGuardada} AtencionGuardada */
@@ -99,8 +97,6 @@ function handlePatientHeaderAction(ctx, e) {
   if (closestTo(e, '#patDel')) return (void ctx.deletePatient(pid), true);
   const p = ctx.store.getPatient(pid);
   if (!p) return false;
-  if (closestTo(e, '#patArsop')) return (openNewArsopDialog(ctx, p), true);
-  if (closestTo(e, '#patBlock')) return (void togglePatientBlockDialog(ctx, p), true);
   if (closestTo(e, '#patAudit')) return (void ctx.openPatientAudit?.(p.id), true);
   return false;
 }
@@ -375,20 +371,13 @@ function patientRow(ctx, p, recs, voidedRecs) {
         <span class="pavatar" aria-hidden="true">${initials(p)}</span>
         <span class="pname">${patientLabel(p)}</span>
         <span class="pmeta">${rowMeta(p, recs[0])}</span>
-        <span class="ptags">${isPatientBlocked(p) ? html`<span class="state bad">Bloqueado (ARSOP)</span>` : ''}${rowTags(recs)}</span>
+        <span class="ptags">${rowTags(recs)}</span>
         <span class="plast"><span>${last.date}</span><small>${last.count}</small></span>
         <svg class="chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
       </button>
     </div>
     ${open ? patientDetail(ctx, p, recs, voidedRecs) : ''}
   </div>`;
-}
-
-/** Etiquetas de cumplimiento ARSOP / bloqueo para la cabecera de la ficha del paciente. @param {Paciente} p */
-function patientComplianceBadges(p) {
-  const blocked = isPatientBlocked(p);
-  const arsopOpen = arsopRequestsOf(p).filter((r) => r.estado === 'pendiente' || r.estado === 'en_tramite').length;
-  return html`${blocked ? html` · <span class="state bad">Tratamiento bloqueado (ARSOP)</span>` : ''}${arsopOpen ? html` · <span class="tag soft">${arsopOpen} ARSOP abierta${arsopOpen === 1 ? '' : 's'}</span>` : ''}`;
 }
 
 /**
@@ -401,7 +390,6 @@ function patientComplianceBadges(p) {
 function patientDetail(ctx, p, recs, voidedRecs) {
   const meta = patientMeta(p);
   const summary = patientSummary(recs, ctx.especialidadNombre);
-  const blocked = isPatientBlocked(p);
   const rows = recs.length ? recs.map((r) => attentionRow(ctx, r)) : html`<p class="hint patempty">Sin atenciones registradas aún.</p>`;
   const delBtn =
     !recs.length && !voidedRecs.length
@@ -415,12 +403,10 @@ function patientDetail(ctx, p, recs, voidedRecs) {
     : '';
   return html`<div class="pdetail">
     <div class="patcard" id="patCard">
-      <div id="patCardInfo"><h2 class="vh">${patientLabel(p)}</h2><div class="patmeta">${join(meta, ' · ')}${patientComplianceBadges(p)}</div>${summary ? html`<div class="patsum">${summary}</div>` : ''}</div>
+      <div id="patCardInfo"><h2 class="vh">${patientLabel(p)}</h2><div class="patmeta">${join(meta, ' · ')}</div>${summary ? html`<div class="patsum">${summary}</div>` : ''}</div>
       <div class="row u-gap8 u-wrap">
         <button type="button" class="btn sm" id="patEdit">${icon('edit')}Editar datos</button>
         <button type="button" class="btn sm" id="patDossier" title="Descargar expediente íntegro del paciente (ZIP con carátula, JSON portable, PDFs y adjuntos)">${icon('export')}Expediente</button>
-        <button type="button" class="btn sm" id="patArsop" title="Registrar solicitud ARSOP (Ley 21.719)">ARSOP</button>
-        <button type="button" class="btn sm" id="patBlock" title="Activar o levantar bloqueo temporal de tratamiento (Ley 21.719)">${blocked ? 'Levantar bloqueo' : 'Bloquear'}</button>
         ${auditBtn}
         ${delBtn}
         <button type="button" class="btn p sm" id="patNew" data-perm="clinico">${icon('plus')}Nueva atención</button>

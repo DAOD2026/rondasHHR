@@ -12,8 +12,6 @@
  */
 import { pcKeys, deriveAesKey, seal, unseal, toB64, fromB64 } from './sealed.js';
 import { isRecord } from '../core/guards.js';
-import { utf8 } from '../lib/sha256.js';
-import { normRecoveryCode } from '../core/pin.js';
 
 /**
  * Estuche: `D` cifrada con una llave derivada.
@@ -23,31 +21,13 @@ import { normRecoveryCode } from '../core/pin.js';
  *   equipo?: Estuche,
  *   cuentas: Record<string, Estuche>,
  *   dispositivo?: Estuche,
- *   pin?: Estuche,
- *   pinSalt?: string,
- *   recuperacion?: Estuche,
- *   recSalt?: string,
  * }} ArchivoLlave
  */
-
-const PIN_PBKDF2_ITER = 100_000;
 
 /** @param {string} hex */
 const fromHex = (hex) => Uint8Array.from(hex.match(/../g) || [], (h) => parseInt(h, 16));
 /** @param {number} n */
 const randomBytes = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
-
-/** Deriva una llave AES-GCM de 256 bits desde un PIN o código de recuperación (PBKDF2 nativo). @param {string} secret @param {string} saltB64 */
-async function deriveSecretKey(secret, saltB64) {
-  const base = await globalThis.crypto.subtle.importKey('raw', /** @type {BufferSource} */ (utf8(secret)), 'PBKDF2', false, ['deriveKey']);
-  return globalThis.crypto.subtle.deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: /** @type {BufferSource} */ (fromB64(saltB64)), iterations: PIN_PBKDF2_ITER },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  );
-}
 
 /** Genera una llave AES-GCM de dispositivo no extraíble. */
 const generateDeviceKey = () => globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -78,7 +58,7 @@ const accountKey = (localHex) => deriveAesKey(fromHex(localHex), 'cuenta');
 const teamKey = (teamKeyB64) => deriveAesKey(fromB64(teamKeyB64), 'equipo');
 
 /** @param {unknown} v @returns {v is ArchivoLlave} */
-const isFile = (v) => isRecord(v) && v.v === 1 && isRecord(v.cuentas) && (isRecord(v.equipo) || isRecord(v.dispositivo) || isRecord(v.pin));
+const isFile = (v) => isRecord(v) && v.v === 1 && isRecord(v.cuentas) && (isRecord(v.equipo) || isRecord(v.dispositivo));
 
 /**
  * @param {{
@@ -164,75 +144,6 @@ export function createPcVault({ storage, name, targets, deviceKey = null, onOpen
       write({ v: 1, dispositivo: await wrap(d, kDev, 'dispositivo'), cuentas: {} });
       await activate(d, true);
       return true;
-    },
-
-    /**
-     * Protege la llave del PC con el PIN y su código de recuperación (y opcionalmente
-     * la clave del equipo si hay sincronización). Elimina el estuche de dispositivo.
-     * @param {{pin: string | number, recoveryCode: string, teamKeyB64?: string}} o
-     */
-    async protectWithPin({ pin, recoveryCode, teamKeyB64 }) {
-      const first = !raw;
-      const d = raw || randomBytes(32);
-      const pinSalt = toB64(randomBytes(16));
-      const recSalt = toB64(randomBytes(16));
-      const [kPin, kRec] = await Promise.all([
-        deriveSecretKey(String(pin), pinSalt),
-        deriveSecretKey(normRecoveryCode(recoveryCode), recSalt),
-      ]);
-      const [pinEnv, recEnv, equipo] = await Promise.all([
-        wrap(d, kPin, 'pin'),
-        wrap(d, kRec, 'recuperacion'),
-        teamKeyB64 ? teamKey(teamKeyB64).then((k) => wrap(d, k, 'equipo')) : Promise.resolve(undefined),
-      ]);
-      write({ v: 1, pin: pinEnv, pinSalt, recuperacion: recEnv, recSalt, ...(equipo ? { equipo } : {}), cuentas: {} });
-      await deviceKey?.remove().catch(() => {});
-      if (first) await activate(d, true);
-    },
-
-    /**
-     * Abre la llave del PC con el PIN configurado.
-     * @param {string | number} pin
-     * @returns {Promise<boolean>}
-     */
-    async unlockWithPin(pin) {
-      if (raw) return true;
-      const file = read();
-      if (!file?.pin || !file.pinSalt) return false;
-      const d = await unwrap(file.pin, await deriveSecretKey(String(pin), file.pinSalt), 'pin');
-      if (!d) return false;
-      await activate(d, false);
-      return true;
-    },
-
-    /**
-     * Abre la llave del PC con el código de recuperación o la clave del equipo.
-     * @param {{code?: string, teamKeyB64?: string}} o
-     * @returns {Promise<boolean>}
-     */
-    async unlockWithRecovery({ code, teamKeyB64 }) {
-      if (raw) return true;
-      const file = read();
-      if (!file) return false;
-      let d =
-        code && file.recuperacion && file.recSalt
-          ? await unwrap(file.recuperacion, await deriveSecretKey(normRecoveryCode(code), file.recSalt), 'recuperacion')
-          : null;
-      if (!d && teamKeyB64 && file.equipo) d = await unwrap(file.equipo, await teamKey(teamKeyB64), 'equipo');
-      if (!d) return false;
-      await activate(d, false);
-      return true;
-    },
-
-    /**
-     * Al quitar el PIN (sin cuentas): re-envuelve la llave del PC con una llave
-     * de dispositivo no extraíble para que los datos locales sigan siempre cifrados.
-     */
-    async unprotectPin() {
-      if (!raw || !deviceKey) return;
-      const kDev = await generateDeviceKey();
-      await deviceKey.set(kDev);
-      write({ v: 1, dispositivo: await wrap(raw, kDev, 'dispositivo'), cuentas: {} });
     },
 
     /**

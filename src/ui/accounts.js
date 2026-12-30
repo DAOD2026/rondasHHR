@@ -4,10 +4,9 @@
  * códigos de respaldo, sin conexión, salir, activar, registro de accesos) está
  * en sync/accountSession.js; aquí solo las pantallas y la tarjeta de Ajustes.
  */
-import { nameParts, personName } from '../core/names.js';
-import { profileNameFields, profileNameValues } from './patientFields.js';
-import { ESPECIALIDAD, ROLES } from '../config/catalogs.js';
-import { accountRut, passwordProblem, PASSWORD_RULES, INITIAL_PASSWORD_HOURS } from '../core/accounts.js';
+import { nameParts } from '../core/names.js';
+import { ESPECIALIDAD } from '../config/catalogs.js';
+import { passwordProblem, PASSWORD_RULES } from '../core/accounts.js';
 import { rolLabel, makeMedico } from '../core/catalog.js';
 import { formatRut, rutKey } from '../core/format.js';
 import { blankRecord } from '../core/record.js';
@@ -20,7 +19,7 @@ import { $, toast, nextFrame } from './dom.js';
 import { html, setHtml } from './html.js';
 import { addGuard, showGuarded } from './guard.js';
 import { openDialog } from './dialog.js';
-import { uiAlert, uiConfirm, uiCopy } from './modal.js';
+import { uiAlert, uiCopy } from './modal.js';
 import { practiceUrl } from './practice.js';
 import { TOPICS } from './events.js';
 
@@ -87,8 +86,6 @@ export function createAccountsController(ctx, { vault } = {}) {
     /** @type {(() => void)[]} */
     waiters: [],
     flushTimer: /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined),
-    /** Estado de las cuentas en el servidor (para mostrar «Activar»). @type {boolean | null} */
-    serverOn: /** @type {boolean | null} */ (null),
   };
   const session = createAccountSession({
     api,
@@ -406,55 +403,6 @@ export function createAccountsController(ctx, { vault } = {}) {
     ui.flushTimer = setTimeout(/** @returns {undefined} */ () => void session.flushEvents().then((n) => n && scheduleFlush()), 3000);
   }
 
-  /* --------------------------------------------- activar (primer administrador) */
-
-  function activate() {
-    const cfg = store.loadSyncConfig();
-    if (!cfg?.token || cfg.mode === 'cuenta') return toast('Primero activa la sincronización con la contraseña del equipo.', 4000);
-    openDialog({
-      title: 'Activar cuentas de usuario',
-      okLabel: 'Continuar',
-      fields: [
-        { id: 'rut', label: 'Tu RUT (serás el primer administrador)', placeholder: '12.345.678-9' },
-        ...profileNameFields(),
-        { id: 'rol', label: 'Tu profesión', value: 'medico', options: ROLES.map((r) => ({ value: r.key, label: r.label })) },
-      ],
-      onSave: (values) => {
-        const { rut, rol } = values;
-        const parts = profileNameValues(values);
-        const nombre = personName(parts);
-        if (!accountRut(rut)) return 'RUT inválido (revisa el dígito verificador).';
-        if (nombre.length < 3) return 'Escribe tu nombre completo.';
-        setTimeout(/** @returns {undefined} */ () => void confirmActivate({ rut: accountRut(rut), nombre, ...parts, rol }), 0);
-        return null;
-      },
-    });
-  }
-
-  /** @param {import('../sync/accountCrypto.js').PerfilCuenta & {rol: string}} p */
-  async function confirmActivate(p) {
-    const ok = await uiConfirm({
-      title: 'Activar cuentas de usuario',
-      message: `Desde ahora, en todos los PC se entrará con RUT y clave personal, y la contraseña del equipo dejará de servir para sincronizar.\n\nTu cuenta de administrador: ${formatRut(p.rut)}. La clave inicial será tu RUT sin dígito verificador (vence en ${INITIAL_PASSWORD_HOURS} horas); al entrar te pedirá crear tu clave personal.\n\nGuarda la contraseña del equipo: sigue siendo la llave de respaldo de los datos.`,
-      tone: 'warn',
-      okLabel: 'Activar',
-    });
-    if (!ok) return;
-    try {
-      const { tempPassword } = await session.activate(p);
-      await uiCopy({
-        title: 'Cuentas activadas',
-        message: `Entra con tu RUT (${formatRut(p.rut)}) y como clave inicial tu RUT sin dígito verificador (${tempPassword}). Vence en ${INITIAL_PASSWORD_HOURS} horas:`,
-        copyText: tempPassword,
-        tone: 'ok',
-        okLabel: 'Ya la guardé, continuar',
-      });
-      location.reload();
-    } catch (e) {
-      uiAlert({ title: 'No se pudieron activar las cuentas', message: errorMessage(e), tone: 'danger' });
-    }
-  }
-
   /* ---------------------------------------- cambiar clave y gestionar 2FA */
 
   function changeMyPassword() {
@@ -554,11 +502,6 @@ export function createAccountsController(ctx, { vault } = {}) {
 
   /* ------------------------------------------------------------ Ajustes */
 
-  function canActivate() {
-    const cfg = store.loadSyncConfig();
-    return usable() && !session.on && ui.serverOn === false && Boolean(cfg?.token) && cfg?.mode !== 'cuenta';
-  }
-
   /** Quién está en la sesión: nombre, RUT, profesión y estado 2FA. @param {NonNullable<typeof session.user>} u */
   function renderWho(u) {
     const has2fa = u.respaldosRestantes !== undefined;
@@ -571,11 +514,9 @@ export function createAccountsController(ctx, { vault } = {}) {
 
   function render() {
     const u = session.user;
-    const canActivateHere = canActivate();
-    $('#acctCard').hidden = !(u || canActivateHere);
-    $('#acctActivate').hidden = !canActivateHere;
+    $('#acctCard').hidden = !u;
     $('#acctSession').hidden = !u;
-    $('#acctState').textContent = session.on ? 'Activas' : 'Sin activar';
+    $('#acctState').textContent = session.on ? 'Activa' : 'Sin activar';
     $('#medCard').hidden = Boolean(session.on);
     if (u) {
       renderWho(u);
@@ -599,7 +540,6 @@ export function createAccountsController(ctx, { vault } = {}) {
     $('#acctLockMin').addEventListener('change', (/** @type {Event} */ e) =>
       ctx.persist(() => store.saveSessionLockMinutes(Number(/** @type {HTMLSelectElement} */ (e.target).value))),
     );
-    $('#acctActivateBtn').addEventListener('click', activate);
     $('#acctPass').addEventListener('click', changeMyPassword);
     $('#acct2fa').addEventListener('click', manage2fa);
     $('#acctLogout').addEventListener('click', /** @returns {undefined} */ () => void logout('salir'));
@@ -636,7 +576,6 @@ export function createAccountsController(ctx, { vault } = {}) {
     void api
       .estado()
       .then(({ activas }) => {
-        ui.serverOn = activas;
         if (activas) session.markOn();
         if (activas && !session.user && !ui.showing) show();
         ctx.emit(TOPICS.CUENTA);
@@ -652,13 +591,6 @@ export function createAccountsController(ctx, { vault } = {}) {
     render,
     event,
     changeMyPassword,
-    acceptConfidentiality: async (version) => {
-      const res = await session.acceptConfidentiality(version);
-      ctx.emit(TOPICS.CUENTA);
-      render();
-      return res;
-    },
-    rotateTeamKey: (o) => session.rotateTeamKey(o),
     token: session.token,
     ensureToken: session.ensureToken,
     requireToken: session.requireToken,

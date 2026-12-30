@@ -12,9 +12,9 @@ import { ROLES } from '../config/catalogs.js';
 import { accountRut, initialPasswordForRut, newUserId, INITIAL_PASSWORD_HOURS } from '../core/accounts.js';
 import { rolLabel } from '../core/catalog.js';
 import { formatRut, fmtDate, isIsoDate, normalizeText } from '../core/format.js';
-import { importEncKey, generatePassphrase, deriveTeamKeys } from '../sync/crypto.js';
+import { importEncKey } from '../sync/crypto.js';
 import { createAccountsApi } from '../sync/accountsApi.js';
-import { decryptProfile, encryptProfile, credentialsFor, ACCOUNT_ITERATIONS } from '../sync/accountCrypto.js';
+import { decryptProfile, encryptProfile, credentialsFor } from '../sync/accountCrypto.js';
 import { $, toast, required } from './dom.js';
 import { html, setHtml } from './html.js';
 import { openDialog } from './dialog.js';
@@ -98,8 +98,6 @@ export function initUsersView(ctx) {
   const api = createAccountsApi();
   /** @type {UsuarioVista[]} */
   let users = [];
-  /** Diagnóstico de secretos separados del servidor (solo admin, M-12). @type {{secretosSeparados: boolean, totpSeparado: boolean} | null} */
-  let serverSecurity = null;
   let loading = false;
 
   const isAdmin = () => Boolean(ctx.accounts?.user?.admin);
@@ -112,8 +110,7 @@ export function initUsersView(ctx) {
     loading = true;
     $('#usersList').setAttribute('aria-busy', 'true');
     try {
-      const { usuarios, seguridad } = await api.usuarios(await token());
-      serverSecurity = seguridad || null;
+      const { usuarios } = await api.usuarios(await token());
       const key = await importEncKey(teamKeyB64());
       users = await Promise.all(
         usuarios.map(async (/** @type {UsuarioServidor} */ u) => {
@@ -132,94 +129,9 @@ export function initUsersView(ctx) {
     }
   }
 
-  function renderSecurityCard() {
-    const secCard = $('#securityCard');
-    secCard.hidden = !isAdmin();
-    if (!isAdmin()) return;
-    const active = users.filter((u) => u.estado === 'activo');
-    const upgraded = active.filter((u) => (u.iter || 0) >= ACCOUNT_ITERATIONS).length;
-    const srv = serverSecurity;
-    const secretsText = !srv
-      ? 'Estado de secretos del servidor no disponible.'
-      : srv.secretosSeparados && srv.totpSeparado
-        ? 'Secretos del servidor separados (ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY activos).'
-        : 'Secretos del servidor sin separar (configura ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY en /etc/rondas-hhr.env).';
-    $('#secStatus').textContent =
-      `PBKDF2-SHA256 ${ACCOUNT_ITERATIONS.toLocaleString('es-CL')} iter.: ${upgraded}/${active.length} cuenta(s) activa(s) actualizadas (las previas migran solas al entrar). ${secretsText}`;
-  }
-
-  /** Flujo asistido para rotar la llave de cifrado del equipo `K` (M-12). */
-  function openRotateKeyDialog() {
-    if (!isAdmin()) return;
-    openDialog({
-      title: 'Rotar llave de cifrado del equipo (K)',
-      okLabel: 'Rotar llave ahora',
-      fields: [
-        {
-          id: 'actual',
-          label: 'Tu clave personal actual (confirma identidad)',
-          type: 'password',
-          placeholder: 'Escribe tu clave para autorizar',
-        },
-      ],
-      onSave: ({ actual }) => {
-        if (!actual) return 'Escribe tu clave personal actual.';
-        setTimeout(() => void runKeyRotation(actual), 0);
-        return null;
-      },
-    });
-  }
-
-  /** @param {string} currentPassword */
-  async function runKeyRotation(currentPassword) {
-    const ok = await uiConfirm({
-      title: 'Confirmar rotación de llave (K)',
-      message:
-        'Se generará una nueva llave de cifrado del equipo (100 bits), se re-cifrarán todos los datos en la nube, se cerrarán las sesiones de los demás usuarios y se emitirán claves temporales nuevas solo para las cuentas activas (las cuentas desactivadas o vencidas quedarán excluidas). ¿Continuar?',
-      tone: 'danger',
-      okLabel: 'Sí, rotar llave',
-    });
-    if (!ok) return;
-    try {
-      await load();
-      await ctx.sync?.syncNow();
-      const now = Date.now();
-      const activeUsers = users.filter((u) => u.estado === 'activo' && (!u.expiraEn || u.expiraEn > now));
-      const newPassphrase = generatePassphrase();
-      const derived = await deriveTeamKeys(newPassphrase);
-      const res = await required(ctx.accounts, 'ctx.accounts').rotateTeamKey({
-        currentPassword,
-        newTeamKeyB64: derived.encKey,
-        activeUsers,
-      });
-      await ctx.sync?.reencryptCloud();
-      await load();
-      const lines = [
-        `Nueva contraseña de respaldo del equipo: ${newPassphrase}`,
-        '',
-        ...(res.issued.length
-          ? [
-              `Claves temporales de un solo uso para cuentas activas (vencen en ${INITIAL_PASSWORD_HOURS} h):`,
-              ...res.issued.map((x) => `- ${x.nombre} (${formatRut(x.rut)}): ${x.tempPassword}`),
-            ]
-          : ['No hubo otras cuentas activas que actualizar.']),
-      ];
-      await uiCopy({
-        title: 'Llave de cifrado rotada',
-        message:
-          'Todos los datos en la nube fueron re-cifrados con la nueva llave K. Guarda esta contraseña de respaldo y entrega las claves temporales por un canal seguro:',
-        copyText: lines.join('\n'),
-        tone: 'ok',
-      });
-    } catch (e) {
-      uiAlert({ title: 'No se pudo rotar la llave', message: /** @type {Error} */ (e).message, tone: 'danger' });
-    }
-  }
-
   function render() {
     const card = $('#usersCard');
     card.hidden = !isAdmin();
-    renderSecurityCard();
     if (!isAdmin()) return;
     $('#usersCount').textContent = String(users.filter((u) => u.estado === 'activo').length);
     const fromProfiles = profilesWithoutAccount();
@@ -463,7 +375,6 @@ export function initUsersView(ctx) {
   $('#usersAdd').addEventListener('click', () => create());
   $('#usersFromProfiles').addEventListener('click', createFromProfiles);
   $('#usersReload').addEventListener('click', /** @returns {undefined} */ () => void load());
-  $('#rotateKeyBtn').addEventListener('click', openRotateKeyDialog);
   $('#usersSearch').addEventListener('input', () => {
     const q = normalizeText($('#usersSearch').value);
     for (const row of /** @type {HTMLElement[]} */ ([...$('#usersList').querySelectorAll('.prow')])) {

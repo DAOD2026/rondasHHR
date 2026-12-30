@@ -27,8 +27,6 @@ test('CSP estricta: ninguna pantalla viola la política y un estilo inyectado se
     .evaluate((el) => getComputedStyle(el).width);
   expect(parseFloat(width)).toBeGreaterThan(0);
   await tab(page, 'Ajustes');
-  await page.locator('#checkOpen').click();
-  await page.locator('#checkClose').click();
   await page.goto('/?practica');
   await expect(page.locator('#practiceBar')).toBeVisible();
   expect(await violations(page)).toEqual([]);

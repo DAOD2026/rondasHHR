@@ -89,7 +89,6 @@ test('adjuntos: viajan cifrados a otro equipo', async ({ browser }) => {
   const [ca, cb] = await Promise.all([browser.newContext(), browser.newContext()]);
   const [A, B] = await Promise.all([ca.newPage(), cb.newPage()]);
   for (const P of [A, B]) {
-    await openApp(P);
     await activateSync(P);
   }
   await fillPatient(A, { nombre: 'Paciente Compartido' });
@@ -199,7 +198,6 @@ test('miniaturas: se guardan al adjuntar y se ven en otro equipo antes de que ll
   const [ca, cb] = await Promise.all([browser.newContext(), browser.newContext()]);
   const [A, B] = await Promise.all([ca.newPage(), cb.newPage()]);
   for (const P of [A, B]) {
-    await openApp(P);
     await activateSync(P);
   }
   await fillPatient(A, { nombre: 'Paciente Miniatura' });
@@ -214,8 +212,7 @@ test('miniaturas: se guardan al adjuntar y se ven en otro equipo antes de que ll
     (route) => route.abort(),
   );
   // (sin el contenido, la pasada termina con error: se espera a que lleguen las atenciones)
-  await ajustes(B, 'Este equipo');
-  await B.locator('#syncNowBtn').click();
+  await B.locator('#syncBadge').click();
   await tab(B, 'Pacientes');
   await expect(B.locator('#regList')).toContainText('Paciente Miniatura', { timeout: 20_000 });
   await showPatientRecord(B, 'Paciente Miniatura');

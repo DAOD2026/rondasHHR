@@ -200,7 +200,6 @@ test('formularios: la sincronización conserva ediciones de dos PC y cierra una 
         true,
       );
     });
-    await openApp(b);
     await activateSync(b);
     await openPatient(b, 'Paciente Ficticio Dos Equipos');
     const dlgB = await openForm(b, 'Receta para lentes');
@@ -216,7 +215,7 @@ test('formularios: la sincronización conserva ediciones de dos PC y cierra una 
     await closeForm(dlgA);
     await syncNow(a);
     // Invoca el mismo comando mientras el diálogo está abierto, como hace la sincronización de fondo.
-    await b.locator('#syncNowBtn').evaluate((el) => el.click());
+    await b.locator('#syncBadge').evaluate((el) => el.click());
     await expect(dlgB).toHaveCount(0);
     await expect(preview).toHaveCount(0);
     expect(await b.evaluate((url) => window.__revokedFormUrls.includes(url), pdfUrl)).toBe(true);
@@ -231,7 +230,7 @@ test('formularios: la sincronización conserva ediciones de dos PC y cierra una 
     await dlgA.getByLabel('Lejos OD', { exact: true }).fill('-4,00');
     await closeForm(dlgA);
     await syncNow(a);
-    await b.locator('#syncNowBtn').evaluate((el) => el.click());
+    await b.locator('#syncBadge').evaluate((el) => el.click());
     await expect(b.locator('#syncBadge')).toHaveText('Sincronizado');
     await b.getByRole('menuitem', { name: /^Receta para lentes/ }).click();
     const current = b.locator('dialog.clinical-form');
@@ -244,7 +243,7 @@ test('formularios: la sincronización conserva ediciones de dos PC y cierra una 
     await a.locator('#dlgOk').click();
     await expect(a.locator('#toast')).toHaveText('Atención anulada');
     await syncNow(a);
-    await b.locator('#syncNowBtn').evaluate((el) => el.click());
+    await b.locator('#syncBadge').evaluate((el) => el.click());
     await expect(current).toHaveCount(0);
     await expect(b.locator('#voidBanner')).toBeVisible();
   } finally {

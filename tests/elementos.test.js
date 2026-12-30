@@ -12,7 +12,7 @@ test('elementos: cada id tiene el tipo de su etiqueta', async () => {
   const ids = await templateIds();
   const text = renderTypes(ids);
   // De index.html, de los datos del paciente (plantilla compartida) y del formulario de la especialidad.
-  assert.match(text, /'#syncPass': HTMLInputElement;/);
+  assert.match(text, /'#setPie': HTMLInputElement;/);
   assert.match(text, /'#dlg': HTMLDialogElement;/);
   assert.match(text, /'#ing_rut': HTMLInputElement;/);
   assert.match(text, /'#catSeg': HTMLElement;/);
