@@ -109,12 +109,16 @@ const makeDeviceKey = (practice) => (!practice && globalThis.indexedDB ? idbDevi
  * @param {boolean} locked
  * @param {ReturnType<typeof createPcVault>} pcVault
  * @param {ReturnType<typeof createRepo>} repo
+ * @param {import('./storage/store.js').KeyValueStorage} storage
  */
-async function initLocalVault(practice, locked, pcVault, repo) {
+async function initLocalVault(practice, locked, pcVault, repo, storage) {
   if (practice) return;
   if (pcVault.state !== 'clear' && !pcVault.hasDeviceEnvelope) return;
   const opened = await pcVault.ensureLocalEncryption();
-  if (opened && locked) await repo.init();
+  if (opened && locked) {
+    const { migrated } = await repo.init({ legacy: readLegacyData(storage), clearLegacy: () => clearLegacyData(storage) });
+    if (migrated) toast(`Datos actualizados al nuevo almacenamiento (${migrated} atenciones).`, 4000);
+  }
 }
 
 async function main() {
@@ -125,7 +129,13 @@ async function main() {
   const plain = practice ? prefixedStorage(base.storage) : base.storage;
   // Datos de este PC cifrados siempre (ADR 0016): con llave guardada se empieza cerrado hasta abrirla.
   const locked = !practice && !!plain.getItem(K.pcKey);
-  const sealedLs = sealedStorage(plain, SEALED_KEYS, { locked, onError: (e) => logError('almacenamiento', e) });
+  const sealedLs = sealedStorage(plain, SEALED_KEYS, {
+    locked,
+    onError: (e) => {
+      logError('almacenamiento', e);
+      window.dispatchEvent(new Event('hhr:storage-error'));
+    },
+  });
   const storage = sealedLs.storage;
   const { repo, sealed } = await openRepo(storage, practice, locked);
   /** Carga lo cifrado al abrir la llave tras entrar (se asigna cuando existe el contexto). */
@@ -138,7 +148,7 @@ async function main() {
     // La primera vez los datos ya estaban cargados (legibles): solo se cifraron.
     onOpen: ({ first }) => (first ? undefined : afterUnlock()),
   });
-  await initLocalVault(practice, locked, pcVault, repo);
+  await initLocalVault(practice, locked, pcVault, repo, storage);
   // Otra pestaña creó la llave: esta (sin llave) recarga para no seguir guardando legible.
   window.addEventListener('storage', (e) => {
     if (e.key === K.pcKey && e.newValue && pcVault.state === 'clear') void repo.flush().then(() => location.reload());
