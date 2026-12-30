@@ -82,6 +82,13 @@ function updateAge() {
   if (isIsoDate(fnac)) $('#ing_edad').value = age === null ? '' : String(age);
 }
 
+/** ¿Ya existe una ficha vigente con el mismo nombre normalizado? @param {import('../domain').Paciente[]} patients @param {string} nombre */
+function hasHomonym(patients, nombre) {
+  const key = normalizeText(nombre);
+  if (!key) return false;
+  return patients.some((x) => !isDeletedPatient(x) && isCanonicalPatient(patients, x) && normalizeText(x.f.paciente_nombre) === key);
+}
+
 /** Completa los campos vacíos con la ficha existente del paciente (solo si hay RUT válido). @param {AppContext} ctx */
 function fillFromRegistry(ctx) {
   const rut = $('#ing_rut').value;
@@ -89,18 +96,12 @@ function fillFromRegistry(ctx) {
   const id = isValidRut(rut) ? resolvePatientId({ paciente_rut: rut }, patients) : null;
   const p = id && ctx.store.getPatient(id);
   if (!p) {
-    const nameKey = !rut.trim() ? normalizeText($('#ing_nombre').value) : '';
-    const sameName =
-      nameKey &&
-      patients.some(
-        (x) => !isDeletedPatient(x) && isCanonicalPatient(patients, x) && normalizeText(x.f.paciente_nombre) === nameKey,
-      );
-    if (sameName) {
-      $('#ingHint').textContent =
-        'Ya existe una ficha con ese nombre (sin RUT). Se creará una ficha aparte; si es la misma persona, puedes unirlas luego en Pacientes.';
-      return;
-    }
-    $('#ingHint').textContent = id && rut.trim() ? 'Paciente nuevo.' : '';
+    $('#ingHint').textContent =
+      !rut.trim() && hasHomonym(patients, $('#ing_nombre').value)
+        ? 'Ya existe una ficha con ese nombre (sin RUT). Se creará una ficha aparte; si es la misma persona, puedes unirlas luego en Pacientes.'
+        : id && rut.trim()
+          ? 'Paciente nuevo.'
+          : '';
     return;
   }
   ctx.intakePatientId = p.id;

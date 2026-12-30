@@ -303,25 +303,7 @@ export function patientActions(ctx, store) {
       /** @type {Atencion[]} */
       const recs = ctx.records.filter((/** @type {Atencion} */ r) => r.pacienteId === dropId);
       const keepCount = ctx.records.filter((/** @type {Atencion} */ r) => r.pacienteId === keepId).length;
-      const describe = (/** @type {Paciente} */ p, /** @type {number} */ n) =>
-        `${patientLabel(p)} (${[
-          p.f.paciente_rut || 'sin RUT',
-          p.f.paciente_fnac ? `nac. ${fmtDate(p.f.paciente_fnac)}` : 'sin fecha nac.',
-          p.f.paciente_sexo ? `sexo ${p.f.paciente_sexo}` : 'sin sexo',
-          `${n} ${n === 1 ? 'atención' : 'atenciones'}`,
-        ].join(' · ')})`;
-      const fnacDiff = Boolean(keep.f.paciente_fnac && drop.f.paciente_fnac && keep.f.paciente_fnac !== drop.f.paciente_fnac);
-      const sexoDiff = Boolean(keep.f.paciente_sexo && drop.f.paciente_sexo && keep.f.paciente_sexo !== drop.f.paciente_sexo);
-      const mismatch =
-        fnacDiff || sexoDiff
-          ? ' Atención: difieren en fecha de nacimiento o sexo; confirma que realmente sean la misma persona.'
-          : '';
-      const ok = await uiConfirm({
-        title: 'Confirmar unión de fichas',
-        message: `Se conservará: ${describe(keep, keepCount)}. Se unirá y absorberá: ${describe(drop, recs.length)}. Los datos vacíos se completan y las atenciones pasan a la ficha conservada; nada se borra.${mismatch}`,
-        tone: mismatch ? 'warn' : undefined,
-        okLabel: 'Unir fichas',
-      });
+      const ok = await uiConfirm(mergeConfirmOptions(keep, drop, keepCount, recs.length));
       if (!ok) return false;
       await ctx.ensureUser();
       const at = clock.tick();
@@ -419,6 +401,32 @@ export function patientActions(ctx, store) {
       ctx.persist(() => store.saveNotDuplicates(set));
       ctx.emit(TOPICS.DATOS);
     },
+  };
+}
+
+/** Resumen identificatorio de una ficha para el diálogo de unión. @param {Paciente} p @param {number} n */
+function describePatientForMerge(p, n) {
+  const parts = [
+    p.f.paciente_rut || 'sin RUT',
+    p.f.paciente_fnac ? `nac. ${fmtDate(p.f.paciente_fnac)}` : 'sin fecha nac.',
+    p.f.paciente_sexo ? `sexo ${p.f.paciente_sexo}` : 'sin sexo',
+    `${n} ${n === 1 ? 'atención' : 'atenciones'}`,
+  ];
+  return `${patientLabel(p)} (${parts.join(' · ')})`;
+}
+
+/** Opciones del diálogo de confirmación antes de unir dos fichas. @param {Paciente} keep @param {Paciente} drop @param {number} keepCount @param {number} dropCount */
+function mergeConfirmOptions(keep, drop, keepCount, dropCount) {
+  const diff = (/** @type {string} */ k) => Boolean(keep.f[k] && drop.f[k] && keep.f[k] !== drop.f[k]);
+  const warnDiff = diff('paciente_fnac') || diff('paciente_sexo');
+  const mismatch = warnDiff
+    ? ' Atención: difieren en fecha de nacimiento o sexo; confirma que realmente sean la misma persona.'
+    : '';
+  return {
+    title: 'Confirmar unión de fichas',
+    message: `Se conservará: ${describePatientForMerge(keep, keepCount)}. Se unirá y absorberá: ${describePatientForMerge(drop, dropCount)}. Los datos vacíos se completan y las atenciones pasan a la ficha conservada; nada se borra.${mismatch}`,
+    tone: warnDiff ? /** @type {'warn'} */ ('warn') : undefined,
+    okLabel: 'Unir fichas',
   };
 }
 

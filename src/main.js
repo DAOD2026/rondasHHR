@@ -100,6 +100,20 @@ async function openRepo(storage, practice, locked) {
   }
 }
 
+/**
+ * Abre la bóveda del PC en modo dispositivo si no hay cuentas ni PIN (cifra desde el primer uso).
+ * @param {boolean} practice
+ * @param {boolean} locked
+ * @param {ReturnType<typeof createPcVault>} pcVault
+ * @param {ReturnType<typeof createRepo>} repo
+ */
+async function initLocalVault(practice, locked, pcVault, repo) {
+  if (practice) return;
+  if (pcVault.state !== 'clear' && !pcVault.hasDeviceEnvelope) return;
+  const opened = await pcVault.ensureLocalEncryption();
+  if (opened && locked) await repo.init();
+}
+
 async function main() {
   const base = getStorage();
   const practice = isPractice();
@@ -122,11 +136,7 @@ async function main() {
     // La primera vez los datos ya estaban cargados (legibles): solo se cifraron.
     onOpen: ({ first }) => (first ? undefined : afterUnlock()),
   });
-  // Sin cuentas ni PIN: cifra desde el primer uso (o abre el estuche de dispositivo antes de leer).
-  if (!practice && (pcVault.state === 'clear' || pcVault.hasDeviceEnvelope)) {
-    const opened = await pcVault.ensureLocalEncryption();
-    if (opened && locked) await repo.init();
-  }
+  await initLocalVault(practice, locked, pcVault, repo);
   // Otra pestaña creó la llave: esta (sin llave) recarga para no seguir guardando legible.
   window.addEventListener('storage', (e) => {
     if (e.key === K.pcKey && e.newValue && pcVault.state === 'clear') void repo.flush().then(() => location.reload());
