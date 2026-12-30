@@ -143,7 +143,7 @@ export function initUsersView(ctx) {
       ? 'Estado de secretos del servidor no disponible.'
       : srv.secretosSeparados && srv.totpSeparado
         ? 'Secretos del servidor separados (ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY activos).'
-        : 'Secretos del servidor usando SYNC_TOKEN_SHA256 (recomendado configurar ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY en Netlify).';
+        : 'Secretos del servidor sin separar (configura ACCOUNTS_SERVER_SECRET y TOTP_ENC_KEY en /etc/rondas-hhr.env).';
     $('#secStatus').textContent =
       `PBKDF2-SHA256 ${ACCOUNT_ITERATIONS.toLocaleString('es-CL')} iter.: ${upgraded}/${active.length} cuenta(s) activa(s) actualizadas (las previas migran solas al entrar). ${secretsText}`;
   }

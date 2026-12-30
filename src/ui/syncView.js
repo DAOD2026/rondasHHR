@@ -69,7 +69,7 @@ async function activate(ctx) {
     return uiAlert({
       title: 'Falta configurar el servidor',
       tone: 'warn',
-      html: html`La sincronización quedó activa en este PC, pero el servidor aún no tiene contraseña. Copia el valor de <b>Configuración del servidor</b> y créalo en Netlify como <code>SYNC_TOKEN_SHA256</code>; luego vuelve a publicar el sitio.`,
+      html: html`La sincronización quedó activa en este PC, pero el servidor aún no tiene configuración de sincronización. Copia el valor de <b>Configuración del servidor</b> como <code>SYNC_TOKEN_SHA256</code> y reinicia el servicio.`,
     });
   }
   toast('Sincronización activada en este PC');

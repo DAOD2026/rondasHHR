@@ -25,15 +25,16 @@ Desde ese momento, **todos los PC** piden RUT, clave y código de Google Authent
 **Registro de accesos (Ajustes, solo administradores):** quién entró y cuánto tiempo, qué fichas y atenciones abrió (las fichas se guardan en el servidor con id opaco, [ADR 0017](adr/0017.md)), qué descargó y qué guardó. Se consulta por rango de fechas (hasta 62 días) y se descarga a Excel.
 
 ### Recuperar un administrador
-Si **nadie** puede entrar como administrador (claves olvidadas o celular perdido), con la contraseña del equipo y un token personal de Netlify:
+Si **nadie** puede entrar como administrador (claves olvidadas o celular perdido), desde el servidor local del hospital cargando `/etc/rondas-hhr.env`:
 
 ```bash
-NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/recover-admin.mjs 31.234.565-K
+set -a && . /etc/rondas-hhr.env && set +a
+node scripts/recover-admin.mjs 31.234.565-K
 ```
 
-- El script pide la contraseña del equipo por teclado y comprueba que abre los datos de las cuentas.
-- La cuenta de ese RUT queda como administradora activa, con la clave inicial y sin 2FA (al entrar creará una clave nueva y escaneará un nuevo QR).
-- Si el RUT no tiene cuenta, agrega el nombre entre comillas para crearla: `… recover-admin.mjs 31.234.565-K "Nombre Apellido"`.
+- Usa `TEAM_ENC_KEY` del entorno del servidor (sin pedir ninguna frase de equipo por teclado) y comprueba que abre las cuentas existentes en `DATA_DIR`.
+- La cuenta de ese RUT queda como administradora activa, con la clave inicial (RUT sin dígito verificador) y sin 2FA.
+- Si el RUT no tiene cuenta, agrega el nombre entre comillas para crearla: `node scripts/recover-admin.mjs 31.234.565-K "Nombre Apellido"`.
 - Queda en el registro de accesos.
 
 ## Respaldos diarios automáticos
