@@ -47,12 +47,14 @@ const store = createFsBlobStore(resolve(dataDir), { namespace: process.env.BLOB_
 const { blobs } = await store.list({ prefix: '_cuentas/u/' });
 let ok = false;
 for (const b of blobs) {
-  const u = await store.get(b.key, { type: 'json' });
+  const u = /** @type {{id?: string, perfil?: {iv: string, ct: string}} | null} */ (await store.get(b.key, { type: 'json' }));
   if (
-    await decryptProfile(teamKey, u.id, u.perfil).then(
+    u?.id &&
+    u?.perfil &&
+    (await decryptProfile(teamKey, u.id, u.perfil).then(
       () => true,
       () => false,
-    )
+    ))
   ) {
     ok = true;
     break;
