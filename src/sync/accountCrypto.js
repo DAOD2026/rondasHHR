@@ -151,7 +151,7 @@ function localDataKey(localHex) {
 }
 
 /**
- * @typedef {PerfilCuenta & {rol: string, admin: boolean, totpSecreto?: string, confidencialidadVersion?: string}} DatosCuentaLocal
+ * @typedef {PerfilCuenta & {rol: string, admin: boolean, totpSecreto?: string, totpOpcional?: boolean, confidencialidadVersion?: string}} DatosCuentaLocal
  *   Datos sensibles guardados en el PC para entrar sin conexión (cifrados con la clave personal).
  */
 
@@ -180,6 +180,7 @@ export async function decryptLocalAccountData(uid, localHex, sealed) {
     rol: String(d.rol || ''),
     admin: d.admin === true,
     ...(typeof d.totpSecreto === 'string' && d.totpSecreto ? { totpSecreto: d.totpSecreto } : {}),
+    ...(d.totpOpcional === true ? { totpOpcional: true } : {}),
     ...(typeof d.confidencialidadVersion === 'string' && d.confidencialidadVersion
       ? { confidencialidadVersion: d.confidencialidadVersion }
       : {}),

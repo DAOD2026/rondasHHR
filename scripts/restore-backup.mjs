@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 /**
- * Restaura un respaldo diario del servidor (ver docs/OPERACION.md).
+ * Restaura un respaldo diario del servidor (ver docs/OPERACION.md y docs/DESPLIEGUE_LOCAL.md).
  *
+ * Servidor local del hospital (disco):
+ *   DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/restore-backup.mjs --list
+ *   DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/restore-backup.mjs 2026-11-20 --dry-run
+ *   DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/restore-backup.mjs 2026-11-20
+ *
+ * Netlify:
  *   NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/restore-backup.mjs --list
  *   NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/restore-backup.mjs 2026-11-20 --dry-run
  *   … node scripts/restore-backup.mjs 2026-11-20 --cuentas   (repone también las cuentas que falten)
@@ -11,17 +17,33 @@
  * ya hay una más nueva de un elemento, sigue ganando esa. Los datos siguen
  * cifrados (el script nunca ve contenido legible).
  */
-import { getStore } from '@netlify/blobs';
+import { resolve } from 'node:path';
 import { listBackups, restoreBackup, restoreAttachments, restoreAuditLog } from '../src/sync/backup.js';
+import { createFsBlobStore } from './fs-blob-store.mjs';
 
-const siteID = process.env.NETLIFY_SITE_ID;
-const token = process.env.NETLIFY_AUTH_TOKEN;
-if (!siteID || !token) {
-  console.error('Faltan NETLIFY_SITE_ID y NETLIFY_AUTH_TOKEN (token personal de Netlify).');
-  process.exit(1);
+/** Abre los almacenes de respaldos y de sincronización (disco local o Netlify). */
+async function openStores() {
+  if (process.env.DATA_DIR && process.env.BACKUP_DIR) {
+    const ns = process.env.BLOB_STORE_NAMESPACE || '';
+    return {
+      respaldos: createFsBlobStore(resolve(process.env.BACKUP_DIR), { namespace: ns }),
+      sync: createFsBlobStore(resolve(process.env.DATA_DIR), { namespace: ns }),
+    };
+  }
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN;
+  if (!siteID || !token) {
+    console.error('Indica DATA_DIR y BACKUP_DIR (servidor local) o NETLIFY_SITE_ID y NETLIFY_AUTH_TOKEN (Netlify).');
+    process.exit(1);
+  }
+  const { getStore } = await import('@netlify/blobs');
+  return {
+    respaldos: getStore({ name: 'hhr-rondas-respaldos', siteID, token }),
+    sync: getStore({ name: 'hhr-rondas', siteID, token, consistency: 'strong' }),
+  };
 }
-const respaldos = getStore({ name: 'hhr-rondas-respaldos', siteID, token });
-const sync = getStore({ name: 'hhr-rondas', siteID, token, consistency: 'strong' });
+
+const { respaldos, sync } = await openStores();
 const args = process.argv.slice(2);
 
 if (!args.length || args.includes('--list')) {

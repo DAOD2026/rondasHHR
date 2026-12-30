@@ -1,29 +1,36 @@
 #!/usr/bin/env node
 /**
  * Recupera el acceso de ADMINISTRADOR cuando nadie puede entrar como
- * administrador (claves olvidadas). Requiere la contraseña del equipo y un
- * token de Netlify. Ver docs/OPERACION.md («Recuperar un administrador»).
+ * administrador (claves olvidadas). Requiere la contraseña del equipo, los
+ * secretos del servidor y el almacén (disco local `DATA_DIR` o Netlify).
+ * Ver docs/OPERACION.md y docs/DESPLIEGUE_LOCAL.md.
  *
- *   NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/recover-admin.mjs 31.234.565-K
- *   NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/recover-admin.mjs 31.234.565-K "Nombre Apellido"
+ * Servidor local del hospital:
+ *   DATA_DIR=/var/lib/hhr-rondas ACCOUNTS_SERVER_SECRET=… TOTP_ENC_KEY=… node scripts/recover-admin.mjs 31.234.565-K
+ *
+ * Netlify:
+ *   NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… ACCOUNTS_SERVER_SECRET=… TOTP_ENC_KEY=… node scripts/recover-admin.mjs 31.234.565-K
+ *   … node scripts/recover-admin.mjs 31.234.565-K "Nombre Apellido"
  *
  * La cuenta de ese RUT (o una nueva, si se indica el nombre) queda como
  * administradora activa con una clave temporal aleatoria (vence en 12 h); al
  * entrar pide crear una clave nueva. La contraseña del equipo se pide por
  * teclado (no queda en el historial de la terminal) y nunca sale del PC.
  */
-import { getStore } from '@netlify/blobs';
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { deriveTeamKeys, tokenHash, importEncKey, passphraseProblem } from '../src/sync/crypto.js';
 import { createAccounts } from '../src/sync/accounts.js';
 import { credentialsFor, decryptProfile, encryptProfile } from '../src/sync/accountCrypto.js';
 import { accountRut, generateTempPassword, INITIAL_PASSWORD_HOURS } from '../src/core/accounts.js';
+import { createFsBlobStore } from './fs-blob-store.mjs';
 
+const [rutArg, nombre] = process.argv.slice(2);
+const useLocal = Boolean(process.env.DATA_DIR);
 const siteID = process.env.NETLIFY_SITE_ID;
 const token = process.env.NETLIFY_AUTH_TOKEN;
-const [rutArg, nombre] = process.argv.slice(2);
-if (!siteID || !token) {
-  console.error('Faltan NETLIFY_SITE_ID y NETLIFY_AUTH_TOKEN (token personal de Netlify).');
+if (!useLocal && (!siteID || !token)) {
+  console.error('Indica DATA_DIR (servidor local) o NETLIFY_SITE_ID y NETLIFY_AUTH_TOKEN (Netlify).');
   process.exit(1);
 }
 const rut = accountRut(rutArg);
@@ -40,7 +47,9 @@ if (passphraseProblem(pass)) {
 }
 const keys = await deriveTeamKeys(pass);
 const teamKey = await importEncKey(keys.encKey);
-const store = getStore({ name: 'hhr-rondas', siteID, token, consistency: 'strong' });
+const store = useLocal
+  ? createFsBlobStore(resolve(/** @type {string} */ (process.env.DATA_DIR)), { namespace: process.env.BLOB_STORE_NAMESPACE || '' })
+  : (await import('@netlify/blobs')).getStore({ name: 'hhr-rondas', siteID, token, consistency: 'strong' });
 
 // La contraseña debe ser la del equipo: debe abrir el perfil de alguna cuenta existente.
 const { blobs } = await store.list({ prefix: '_cuentas/u/' });

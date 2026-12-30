@@ -664,3 +664,70 @@ test('sesión: compatibilidad sin conexión con cuenta local v1 legada y migraci
   const migrated = Object.values(B.store.loadLocalAccounts()).find((x) => x.v === 2 && x.uid !== 'u_nototp');
   assert.ok(migrated && migrated.v === 2);
 });
+
+test('2FA opcional (REQUIRE_2FA=off y admin): permite entrar en línea y sin conexión sin TOTP, y si se activa TOTP se exige', async () => {
+  const keys = await deriveTeamKeys(PASS);
+  const teamSecret = tokenHash(keys.token);
+  const clock = { t: Date.UTC(2026, 10, 15, 12) };
+  const blobs = memoryBlobStore();
+  const accounts = createAccounts({
+    store: blobs,
+    secret: '11'.repeat(32),
+    teamSecret,
+    totpSecret: '22'.repeat(32),
+    require2fa: 'off',
+    now: () => clock.t,
+  });
+  assert.equal(accounts.require2fa, 'off');
+  const makePc = () => {
+    const net = { online: true };
+    const fetchFn = async (url, init) => {
+      if (!net.online) throw new TypeError('Failed to fetch');
+      return accounts.handler(new Request(`https://x${url}`, init));
+    };
+    const store = createStore(memoryStorage(), {});
+    let tab = null;
+    const session = createAccountSession({
+      api: createAccountsApi({ fetchFn }),
+      store,
+      session: { get: () => tab, set: (v) => (tab = v) },
+      now: () => clock.t,
+      iterations: ITER,
+    });
+    return { net, store, session };
+  };
+  const A = makePc();
+  A.store.saveSyncConfig({ encKey: keys.encKey, token: keys.token });
+  const { tempPassword } = await A.session.activate({ rut: RUT, nombre: 'Dra. Local', rol: 'medico' });
+  const r1 = await A.session.login(RUT, tempPassword);
+  assert.equal(r1.status, 'change');
+  // Con 2FA opcional, cambiar la clave inicial completa el ingreso directamente (sin pedir setup_2fa).
+  const r2 = await A.session.changePassword('Ojo#2026');
+  assert.equal(r2.status, 'ok');
+  assert.equal(A.session.user?.nombre, 'Dra. Local');
+  // También permite entrar sin conexión con la clave personal.
+  await A.session.logout();
+  A.net.online = false;
+  const rOff = await A.session.login(RUT, 'Ojo#2026');
+  assert.deepEqual(rOff, { status: 'offline', nombre: 'Dra. Local' });
+  // Si el usuario decide activar TOTP manualmente, el servidor lo exige en el siguiente ingreso.
+  await A.session.logout();
+  A.net.online = true;
+  await A.session.login(RUT, 'Ojo#2026');
+  const setup = await A.session.start2faSetup();
+  await A.session.confirm2faSetup(totpAt(setup.secreto, clock.t));
+  await A.session.logout();
+  const rNeed2fa = await A.session.login(RUT, 'Ojo#2026');
+  assert.equal(rNeed2fa.status, 'totp');
+
+  // Política 'admin': obliga 2FA a administradores pero no a usuarios comunes.
+  const adminOnly = createAccounts({
+    store: memoryBlobStore(),
+    secret: '11'.repeat(32),
+    teamSecret,
+    totpSecret: '22'.repeat(32),
+    require2fa: 'admin',
+    now: () => clock.t,
+  });
+  assert.equal(adminOnly.require2fa, 'admin');
+});

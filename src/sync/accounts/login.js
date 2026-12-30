@@ -46,11 +46,12 @@ function applyVerifiedFactor(cur, totpId, factor) {
  *   keys: ReturnType<typeof import('./secrets.js').createSecrets>,
  *   attempts: ReturnType<typeof import('../attempts.js').createAttempts>,
  *   verifyFactor: ReturnType<typeof import('./totp.js').createTotpActions>['verifyFactor'],
+ *   needs2fa?: (u: Cuenta) => boolean,
  *   now: () => number,
  *   randId: (n?: number) => string,
  * }} deps
  */
-export function createLogin({ db, keys, attempts, verifyFactor, now, randId }) {
+export function createLogin({ db, keys, attempts, verifyFactor, needs2fa = (u) => !u.totp, now, randId }) {
   /** @param {Request} req */
   const netId = (req) => keys.netId(clientIp(req));
 
@@ -191,7 +192,7 @@ export function createLogin({ db, keys, attempts, verifyFactor, now, randId }) {
    * @param {Cuenta} cuenta @param {string} sid @param {number} exp @param {FactorValido | null} factor
    */
   function sessionResponse(cuenta, sid, exp, factor) {
-    const debeConfigurar2fa = !cuenta.totp;
+    const debeConfigurar2fa = needs2fa(cuenta);
     const { id, rol, admin, debeCambiar, tempExpira, perfil, envuelta } = cuenta;
     const respaldosRestantes = cuenta.totp ? cuenta.totp.respaldos.length : 0;
     return json(200, {
