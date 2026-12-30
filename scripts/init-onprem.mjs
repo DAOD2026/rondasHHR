@@ -70,6 +70,21 @@ async function createInitialAdmin(o) {
   return { uid: r.uid, rut: r.rut, nombre, rol: o.adminRol, claveInicial };
 }
 
+/** Construye el contenido del archivo `.env`. @param {Record<string, string | number>} v */
+const formatEnvFile = (v) =>
+  ['# Configuración del servidor local · Rondas HHR', ...Object.entries(v).map(([k, val]) => `${k}=${val}`), ''].join('\n');
+
+/** Normaliza opciones con valores por defecto. @param {Parameters<typeof initOnPrem>[0]} o */
+const normalizeInitOpts = (o) => ({
+  host: o.host || '127.0.0.1',
+  port: o.port || 8080,
+  require2fa: o.require2fa || /** @type {'off' | 'admin' | 'all'} */ ('off'),
+  adminRut: o.adminRut || '',
+  adminNombre: o.adminNombre || '',
+  adminRol: o.adminRol || 'medico',
+  force: Boolean(o.force),
+});
+
 /**
  * Inicializa un despliegue local completo y devuelve la configuración generada.
  * @param {{
@@ -85,28 +100,20 @@ async function createInitialAdmin(o) {
  *   force?: boolean,
  * }} o
  */
-export async function initOnPrem({
-  envPath,
-  dataDir,
-  backupDir,
-  host = '127.0.0.1',
-  port = 8080,
-  require2fa = 'off',
-  adminRut = '',
-  adminNombre = '',
-  adminRol = 'medico',
-  force = false,
-}) {
-  const absEnv = resolve(envPath);
-  const absData = resolve(dataDir);
-  const absBackup = resolve(backupDir);
+export async function initOnPrem(o) {
+  const cfg = normalizeInitOpts(o);
+  const absEnv = resolve(o.envPath);
+  const absData = resolve(o.dataDir);
+  const absBackup = resolve(o.backupDir);
   if (absData === absBackup) throw new Error('BACKUP_DIR debe ser un directorio distinto de DATA_DIR.');
-  if (existsSync(absEnv) && !force) {
+  if (existsSync(absEnv) && !cfg.force) {
     throw new Error(`El archivo ${absEnv} ya existe. Usa --force si realmente quieres sobrescribirlo.`);
   }
-  await mkdir(absData, { recursive: true });
-  await mkdir(absBackup, { recursive: true });
-  await mkdir(dirname(absEnv), { recursive: true });
+  await Promise.all([
+    mkdir(absData, { recursive: true }),
+    mkdir(absBackup, { recursive: true }),
+    mkdir(dirname(absEnv), { recursive: true }),
+  ]);
 
   const teamEncKey = randomBytes(32).toString('base64');
   const syncTokenSha256 = randomBytes(32).toString('hex');
@@ -117,33 +124,31 @@ export async function initOnPrem({
   const storeCheck = await verifyBlobStoreConformance(store);
   if (!storeCheck.ok) throw new Error(`Falló la verificación de almacenamiento: ${storeCheck.errors.join('; ')}`);
 
-  const admin = adminRut
+  const admin = cfg.adminRut
     ? await createInitialAdmin({
         store,
         teamEncKey,
         syncTokenSha256,
         accountsServerSecret,
         totpEncKey,
-        require2fa,
-        adminRut,
-        adminNombre,
-        adminRol,
+        require2fa: cfg.require2fa,
+        adminRut: cfg.adminRut,
+        adminNombre: cfg.adminNombre,
+        adminRol: cfg.adminRol,
       })
     : null;
 
-  const content = [
-    '# Configuración del servidor local · Rondas HHR',
-    `HOST=${host}`,
-    `PORT=${port}`,
-    `DATA_DIR=${absData}`,
-    `BACKUP_DIR=${absBackup}`,
-    `TEAM_ENC_KEY=${teamEncKey}`,
-    `SYNC_TOKEN_SHA256=${syncTokenSha256}`,
-    `ACCOUNTS_SERVER_SECRET=${accountsServerSecret}`,
-    `TOTP_ENC_KEY=${totpEncKey}`,
-    `REQUIRE_2FA=${require2fa}`,
-    '',
-  ].join('\n');
+  const content = formatEnvFile({
+    HOST: cfg.host,
+    PORT: cfg.port,
+    DATA_DIR: absData,
+    BACKUP_DIR: absBackup,
+    TEAM_ENC_KEY: teamEncKey,
+    SYNC_TOKEN_SHA256: syncTokenSha256,
+    ACCOUNTS_SERVER_SECRET: accountsServerSecret,
+    TOTP_ENC_KEY: totpEncKey,
+    REQUIRE_2FA: cfg.require2fa,
+  });
   await writeFile(absEnv, content, { mode: 0o640 });
   await chmod(absEnv, 0o640).catch(() => {});
 
@@ -156,7 +161,7 @@ export async function initOnPrem({
     syncTokenSha256,
     accountsServerSecret,
     totpEncKey,
-    require2fa,
+    require2fa: cfg.require2fa,
     storeCheck,
     admin,
   };

@@ -82,7 +82,7 @@ const credentials = (/** @type {string} */ uid, /** @type {string} */ complement
 const perfil = nombre ? (/** @type {string} */ uid) => encryptProfile(teamKey, uid, { nombre, rut, rol: 'medico' }) : undefined;
 
 const active = await accounts.active();
-let creada = false;
+let creada;
 if (active) {
   const r = await accounts.recoverAdmin({ rut, credentials, perfil });
   creada = r.creada;
