@@ -10,6 +10,7 @@ import { deriveTeamKeys, tokenHash, importEncKey } from '../src/sync/crypto.js';
 import { createSyncHandler, memoryBlobStore } from '../src/sync/server.js';
 import { createSyncApi, syncOnce, createSyncCache } from '../src/sync/client.js';
 import { syncMerge, stampChanges, syncFingerprint } from '../src/core/merge.js';
+import { normalizeRecord } from '../src/core/record.js';
 import { flatten } from '../src/core/fields.js';
 import { dailyBackup, restoreBackup, listBackups } from '../src/sync/backup.js';
 
@@ -59,7 +60,9 @@ test('respaldo de ida y vuelta: tras perder el servidor y restaurar, un PC nuevo
   const before = server(original);
   const A = pc(true);
   for (const [i, nombre] of ['Toro Ana', 'Herrera Pedro', 'Ramos Rosa'].entries()) {
-    A.st.recs.push({ id: 'r' + i, updated: t0 + i, created: t0 + i, ft: {}, f: { paciente_nombre: nombre }, checks: {}, proc: {} });
+    A.st.recs.push(
+      normalizeRecord({ id: 'r' + i, updated: t0 + i, created: t0 + i, ft: {}, f: { paciente_nombre: nombre }, checks: {}, proc: {} }),
+    );
   }
   await A.sync(before);
   // Una edición y un borrado, ya sincronizados antes del respaldo.
