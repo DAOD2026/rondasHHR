@@ -220,6 +220,7 @@ export function createAccounts({
     authenticate: session.authenticate,
     audit: db.audit,
     recoverAdmin: admin.recoverAdmin,
+    bootstrapAdmin: admin.bootstrapAdmin,
     /** @param {Request} req */
     async handler(req) {
       const started = Date.now();

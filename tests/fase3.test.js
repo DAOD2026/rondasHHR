@@ -178,14 +178,38 @@ describe('M-14: Puente de infraestructura 2027 (BlobStore portable, HTTP/REST y 
         assert.equal(bkp.ok, true);
         // Asistente único de instalación (init-onprem.mjs).
         const envPath = join(bkpDir, 'rondas-hhr.env');
-        const init = await initOnPrem({ envPath, dataDir: join(bkpDir, 'data'), backupDir: join(bkpDir, 'bak'), require2fa: 'off' });
+        const init = await initOnPrem({
+          envPath,
+          dataDir: join(bkpDir, 'data'),
+          backupDir: join(bkpDir, 'bak'),
+          require2fa: 'off',
+          adminRut: '31.234.565-K',
+          adminNombre: 'Admin Inicial HHR',
+        });
         assert.equal(init.ok, true);
+        assert.equal(Buffer.from(init.teamEncKey, 'base64').length, 32);
         assert.match(init.syncTokenSha256, /^[0-9a-f]{64}$/);
         assert.match(init.accountsServerSecret, /^[0-9a-f]{64}$/);
         assert.match(init.totpEncKey, /^[0-9a-f]{64}$/);
         assert.notEqual(init.accountsServerSecret, init.syncTokenSha256);
         assert.notEqual(init.totpEncKey, init.accountsServerSecret);
-        assert.match(readFileSync(envPath, 'utf8'), /REQUIRE_2FA=off/);
+        assert.equal(init.admin?.rut, '31234565-K');
+        assert.equal(init.admin?.claveInicial, '31234565');
+        const envTxt = readFileSync(envPath, 'utf8');
+        assert.match(envTxt, /TEAM_ENC_KEY=/);
+        assert.match(envTxt, /REQUIRE_2FA=off/);
+        // Las cuentas quedan activas de inmediato sin contraseña de equipo.
+        const hBoot = createOnPremHandlers({
+          store: createFsBlobStore(join(bkpDir, 'data')),
+          env: {
+            SYNC_TOKEN_SHA256: init.syncTokenSha256,
+            ACCOUNTS_SERVER_SECRET: init.accountsServerSecret,
+            TOTP_ENC_KEY: init.totpEncKey,
+            REQUIRE_2FA: 'off',
+          },
+        });
+        const estBoot = await hBoot.accounts(new Request('https://ssmo.local/api/cuentas/estado'));
+        assert.equal((await estBoot.json()).activas, true);
         await assert.rejects(() => initOnPrem({ envPath, dataDir: join(bkpDir, 'data'), backupDir: join(bkpDir, 'bak') }), /ya existe/);
       } finally {
         await rm(bkpDir, { recursive: true, force: true });

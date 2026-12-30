@@ -482,6 +482,34 @@ test('recuperar un administrador con la contraseña del equipo (script de operac
   assert.equal((await env.login('11.111.111-1', tNew)).body.usuario.admin, true);
 });
 
+test('bootstrapAdmin crea el primer administrador y activa cuentas directamente desde el servidor local', async () => {
+  const store = memoryBlobStore();
+  const teamEncKey = Buffer.alloc(32, 7).toString('base64');
+  const teamKey = await importEncKey(teamEncKey);
+  const accounts = createAccounts({
+    store,
+    secret: '11'.repeat(32),
+    teamSecret: '22'.repeat(32),
+    totpSecret: '33'.repeat(32),
+    require2fa: 'off',
+  });
+  const initPass = initialPasswordForRut(ADMIN_RUT);
+  const creds = (uid, complemento) => credentialsFor({ password: initPass, teamKeyB64: teamEncKey, uid, complemento, iterations: ITER });
+  const perfil = (uid) => encryptProfile(teamKey, uid, { nombre: 'Admin Local', rut: ADMIN_RUT, rol: 'medico' });
+
+  await assert.rejects(accounts.bootstrapAdmin({ rut: '31.234.565-1', credentials: creds, perfil }), /RUT inválido/);
+  await assert.rejects(accounts.bootstrapAdmin({ rut: ADMIN_RUT, credentials: async () => ({}), perfil }), /Credenciales inválidas/);
+
+  const boot = await accounts.bootstrapAdmin({ rut: ADMIN_RUT, credentials: creds, perfil });
+  assert.equal(boot.rut, '31234565-K');
+  assert.equal(await accounts.active(), true);
+  await assert.rejects(accounts.bootstrapAdmin({ rut: '11.111.111-1', credentials: creds, perfil }), /ya están activadas/);
+
+  // Sin secretos dedicados falla explícitamente.
+  const bad = createAccounts({ store: memoryBlobStore(), secret: '', teamSecret: '22'.repeat(32), totpSecret: '' });
+  await assert.rejects(bad.bootstrapAdmin({ rut: ADMIN_RUT, credentials: creds, perfil }), /secreto/);
+});
+
 test('registro de accesos: el rango es de hora local (de tarde en Rapa Nui ya es otro día UTC)', async () => {
   const env = await activated();
   // 19:30 en Rapa Nui (UTC-5) = 00:30 del día siguiente en UTC.

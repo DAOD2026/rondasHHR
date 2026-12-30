@@ -20,18 +20,20 @@ El servidor local está en `scripts/server-onprem.mjs` y usa **solo módulos est
 - **Proxy inverso con HTTPS** (Nginx o Caddy con certificado TLS interno): los navegadores exigen HTTPS para WebCrypto y modo offline fuera de `localhost`.
 - Dos directorios persistentes: `DATA_DIR` (datos cifrados) y `BACKUP_DIR` (respaldos diarios, idealmente en otro disco o NAS).
 
-### 2. Instalación rápida en un solo comando
+### 2. Instalación rápida en un solo comando (sin contraseña de equipo)
 
-Puedes generar todos los secretos, crear las carpetas, escribir `/etc/rondas-hhr.env` con permisos `640` y verificar el almacenamiento en un solo paso:
+Genera todos los secretos, crea las carpetas, escribe `/etc/rondas-hhr.env` con permisos `640`, verifica el almacenamiento y **crea de inmediato el primer administrador** en un solo paso:
 
 ```bash
 sudo node scripts/init-onprem.mjs \
   --env /etc/rondas-hhr.env \
   --data-dir /var/lib/hhr-rondas \
-  --backup-dir /var/backups/hhr-rondas
+  --backup-dir /var/backups/hhr-rondas \
+  --admin-rut 31.234.565-K \
+  --admin-nombre "Nombre Apellido"
 ```
 
-El asistente genera la contraseña del equipo (guárdala en lugar seguro) y deja listas estas variables en `/etc/rondas-hhr.env`:
+Nadie vuelve a ver ni copiar contraseñas de equipo: el asistente deja listas estas variables en `/etc/rondas-hhr.env`:
 
 | Variable | Obligatoria | Descripción |
 |---|---|---|
@@ -39,7 +41,8 @@ El asistente genera la contraseña del equipo (guárdala en lugar seguro) y deja
 | `PORT` | No | Puerto TCP (por defecto `8080`). |
 | `DATA_DIR` | Sí | Directorio donde se guardan los bloques cifrados (ej. `/var/lib/hhr-rondas`). |
 | `BACKUP_DIR` | Sí (para respaldo) | Directorio separado para respaldos diarios (ej. `/var/backups/hhr-rondas`). |
-| `SYNC_TOKEN_SHA256` | Sí | Huella SHA-256 de la contraseña del equipo (generada por `scripts/init-onprem.mjs` o en **Ajustes → Sincronización**). |
+| `TEAM_ENC_KEY` | Sí | Clave AES-256 en base64 para cifrado en reposo y recuperación local (`scripts/recover-admin.mjs`). |
+| `SYNC_TOKEN_SHA256` | Sí | Secreto interno hexadecimal de 64 caracteres generado automáticamente por `init-onprem.mjs`. |
 | `ACCOUNTS_SERVER_SECRET` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios, distinto de `SYNC_TOKEN_SHA256`. |
 | `TOTP_ENC_KEY` | Sí (para cuentas) | 64 caracteres hexadecimales aleatorios, distinto de los anteriores. |
 | `REQUIRE_2FA` | No | Política de Google Authenticator: `off` (**por defecto en servidor local: opcional**), `admin` (solo administradores) o `all` (todos). |
@@ -52,7 +55,7 @@ El asistente genera la contraseña del equipo (guárdala en lugar seguro) y deja
    ```bash
    npm ci && npm run build
    ```
-2. **Inicializa secretos y carpetas** con `scripts/init-onprem.mjs` (o crea `/etc/rondas-hhr.env` a mano).
+2. **Inicializa secretos, carpetas y primer administrador** con `scripts/init-onprem.mjs`.
 3. **Inicia el servidor** (en producción, mediante `systemd`; ver [docs/DESPLIEGUE_LOCAL.md](docs/DESPLIEGUE_LOCAL.md)):
    ```bash
    set -a && . /etc/rondas-hhr.env && set +a
@@ -62,11 +65,11 @@ El asistente genera la contraseña del equipo (guárdala en lugar seguro) y deja
    ```bash
    curl -s http://127.0.0.1:8080/health
    ```
-5. **Primera configuración desde un PC del hospital:**
+5. **Primer ingreso desde un PC del hospital:**
    - Abre la URL HTTPS interna del hospital (ej. `https://rondas.hospitalhangaroa.local`).
-   - Ve a **Ajustes → Sincronización → Unirme a un equipo** y pega la contraseña generada por `scripts/init-onprem.mjs`.
-   - En **Ajustes → Administración → Cuentas de usuario**, activa cuentas indicando el RUT y nombre del primer administrador.
-   - **Clave inicial de cualquier usuario:** es su **RUT sin dígito verificador ni puntos** (ej. para `31.234.565-K`, la clave inicial es `31234565`). Vence en 12 horas y al primer ingreso obliga a crear una clave personal.
+   - Aparecerá directamente la pantalla de inicio de sesión con **RUT y clave** (sin contraseña de equipo).
+   - **Clave inicial de cualquier usuario (incluido el primer administrador):** es su **RUT sin dígito verificador ni puntos** (ej. para `31.234.565-K`, la clave inicial es `31234565`). Vence en 12 horas y al primer ingreso obliga a crear una clave personal.
+   - En **Ajustes → Administración → Usuarios**, el administrador crea las cuentas del resto del equipo.
 6. **Respaldo diario automático (`cron`):**
    ```bash
    DATA_DIR=/var/lib/hhr-rondas BACKUP_DIR=/var/backups/hhr-rondas node scripts/backup-onprem.mjs

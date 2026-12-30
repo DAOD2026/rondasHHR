@@ -342,5 +342,45 @@ export function createAdmin({ db, keys, attempts, now, rand }) {
     return { uid, creada: !u };
   }
 
-  return { activar, prepararPrimero, preparar, crear, restablecer, restablecer2fa, editar, auditoria, rotarEquipo, usuarios, recoverAdmin };
+  /**
+   * Crea el primer administrador y activa las cuentas directamente desde el
+   * servidor local (`scripts/init-onprem.mjs` o `scripts/recover-admin.mjs`),
+   * sin requerir contraseña de equipo en el navegador.
+   * @param {{rut: string, rol?: string,
+   *   credentials: (uid: string, complemento: string) => Promise<Credenciales>,
+   *   perfil: (uid: string) => Promise<{iv: string, ct: string}>}} o
+   * @returns {Promise<{uid: string, rut: string}>}
+   */
+  async function bootstrapAdmin({ rut, rol = 'medico', credentials, perfil }) {
+    if (!keys.ready) throw new Error('Falta el secreto del servidor');
+    const cleanRut = accountRut(rut);
+    if (!cleanRut) throw new Error('RUT inválido');
+    if (await db.isActive()) throw new Error('Las cuentas de usuario ya están activadas.');
+    const t = now();
+    const uid = newUserId(rand);
+    const c = await credentials(uid, keys.complementOf(uid));
+    if (!isCredentials(c)) throw new Error('Credenciales inválidas');
+    const acc = newAccount({ id: uid, rut: cleanRut, rol, admin: true, perfil: await perfil(uid), ...c }, null);
+    await db.discardUnactivated(acc.rutHash);
+    if (!(await db.insertAccount(acc))) throw new Error('No se pudo crear la cuenta');
+    await db.markActive(t);
+    await db.audit({ ev: 'cuentas.activar', obj: uid });
+    await db.audit({ ev: 'usuario.crear', obj: uid, det: { rol: acc.rol, admin: true } });
+    return { uid, rut: cleanRut };
+  }
+
+  return {
+    activar,
+    prepararPrimero,
+    preparar,
+    crear,
+    restablecer,
+    restablecer2fa,
+    editar,
+    auditoria,
+    rotarEquipo,
+    usuarios,
+    recoverAdmin,
+    bootstrapAdmin,
+  };
 }

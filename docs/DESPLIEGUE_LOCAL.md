@@ -18,21 +18,23 @@ sudo useradd --system --no-create-home --shell /usr/sbin/nologin rondas-hhr
 sudo node /opt/rondas-hhr/scripts/init-onprem.mjs \
   --env /etc/rondas-hhr.env \
   --data-dir /var/lib/hhr-rondas \
-  --backup-dir /var/backups/hhr-rondas
+  --backup-dir /var/backups/hhr-rondas \
+  --admin-rut 31.234.565-K \
+  --admin-nombre "Nombre Apellido"
 sudo chown -R rondas-hhr:rondas-hhr /var/lib/hhr-rondas /var/backups/hhr-rondas
 sudo chown root:rondas-hhr /etc/rondas-hhr.env
 ```
 
-El asistente `scripts/init-onprem.mjs`:
+El asistente `scripts/init-onprem.mjs` (sin contraseña de equipo en el navegador ni en papel):
 1. Crea `DATA_DIR` y `BACKUP_DIR`.
-2. Genera una contraseña de equipo aleatoria (100 bits de entropía) y su `SYNC_TOKEN_SHA256`, además de `ACCOUNTS_SERVER_SECRET` y `TOTP_ENC_KEY` (64 hex aleatorios distintos).
+2. Genera la llave de cifrado en reposo (`TEAM_ENC_KEY`) y los secretos del servidor (`ACCOUNTS_SERVER_SECRET`, `TOTP_ENC_KEY`, `SYNC_TOKEN_SHA256`), todos distintos entre sí.
 3. Escribe `/etc/rondas-hhr.env` con permisos `640` (usa `--force` si deseas sobrescribir uno existente) y deja `REQUIRE_2FA=off` por defecto.
 4. Ejecuta la verificación de conformidad de almacenamiento (`--check-store`).
-5. Muestra en pantalla la **contraseña del equipo** (una sola vez) para que el administrador la copie en **Ajustes → Sincronización → Unirme a un equipo**.
+5. Crea de inmediato el **primer administrador** y activa las cuentas: al abrir la URL del hospital, la pantalla pide directamente **RUT y clave** (clave inicial = RUT sin dígito verificador).
 
 ### Configuración manual equivalente
 
-Si prefieres crear `/etc/rondas-hhr.env` a mano (`chown root:rondas-hhr`, `chmod 640`), los valores obligatorios son:
+Si prefieres revisar o editar `/etc/rondas-hhr.env` (`chown root:rondas-hhr`, `chmod 640`), las variables son:
 
 ```env
 HOST=127.0.0.1
@@ -40,10 +42,11 @@ PORT=8080
 DATA_DIR=/var/lib/hhr-rondas
 BACKUP_DIR=/var/backups/hhr-rondas
 
-# Huella SHA-256 de la contraseña del equipo (o generada en Ajustes -> Sincronización -> Generar)
-SYNC_TOKEN_SHA256=<64_hex_de_la_contraseña_del_equipo>
+# Clave AES-256 en base64 (cifrado en reposo de DATA_DIR/BACKUP_DIR y recuperación de admin)
+TEAM_ENC_KEY=<base64_de_32_bytes_aleatorios>
 
-# Obligatorios y distintos entre sí y distintos de SYNC_TOKEN_SHA256 (si faltan, /api/cuentas responde 503)
+# Secretos del servidor obligatorios y distintos entre sí (si faltan, /api/cuentas responde 503)
+SYNC_TOKEN_SHA256=<64_hex_aleatorios_0>
 ACCOUNTS_SERVER_SECRET=<64_hex_aleatorios_1>
 TOTP_ENC_KEY=<64_hex_aleatorios_2>
 
