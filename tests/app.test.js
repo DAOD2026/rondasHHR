@@ -5,7 +5,7 @@ import { patientFromRecord, patientIdFor, newPatientId, isAttended, deletePatien
 import { mergeRecords } from '../src/core/merge.js';
 import { minimalRecord, PROCS } from './fixtures.js';
 
-const NOW = 1_800_000_000_000;
+const NOW = 1_760_000_000_000;
 
 test('prepareSave: atención nueva recibe id, fecha de creación, vínculo y nombres de procedimientos', () => {
   const draft = minimalRecord(null, { paciente_nombre: 'Ana', paciente_rut: '12.345.678-5' });
