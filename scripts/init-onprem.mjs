@@ -74,7 +74,22 @@ async function createInitialAdmin(o) {
 const formatEnvFile = (v) =>
   ['# Configuración del servidor local · Rondas HHR', ...Object.entries(v).map(([k, val]) => `${k}=${val}`), ''].join('\n');
 
-/** Normaliza opciones con valores por defecto. @param {Parameters<typeof initOnPrem>[0]} o */
+/**
+ * @typedef {{
+ *   envPath: string,
+ *   dataDir: string,
+ *   backupDir: string,
+ *   host?: string,
+ *   port?: number,
+ *   require2fa?: 'off' | 'admin' | 'all',
+ *   adminRut?: string,
+ *   adminNombre?: string,
+ *   adminRol?: string,
+ *   force?: boolean,
+ * }} InitOnPremOptions
+ */
+
+/** Normaliza opciones con valores por defecto. @param {InitOnPremOptions} o */
 const normalizeInitOpts = (o) => ({
   host: o.host || '127.0.0.1',
   port: o.port || 8080,
@@ -87,18 +102,7 @@ const normalizeInitOpts = (o) => ({
 
 /**
  * Inicializa un despliegue local completo y devuelve la configuración generada.
- * @param {{
- *   envPath: string,
- *   dataDir: string,
- *   backupDir: string,
- *   host?: string,
- *   port?: number,
- *   require2fa?: 'off' | 'admin' | 'all',
- *   adminRut?: string,
- *   adminNombre?: string,
- *   adminRol?: string,
- *   force?: boolean,
- * }} o
+ * @param {InitOnPremOptions} o
  */
 export async function initOnPrem(o) {
   const cfg = normalizeInitOpts(o);

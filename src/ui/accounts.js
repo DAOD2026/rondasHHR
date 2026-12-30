@@ -562,7 +562,7 @@ export function createAccountsController(ctx, { vault } = {}) {
   /** Quién está en la sesión: nombre, RUT, profesión y estado 2FA. @param {NonNullable<typeof session.user>} u */
   function renderWho(u) {
     const has2fa = u.respaldosRestantes !== undefined;
-    const low = has2fa && u.respaldosRestantes <= 2;
+    const low = u.respaldosRestantes !== undefined && u.respaldosRestantes <= 2;
     setHtml(
       $('#acctWho'),
       html`Sesión de <b>${u.nombre}</b> (${formatRut(u.rut)}) · ${rolLabel(u.rol)}${u.admin ? ' · Administrador/a' : ''}${has2fa ? ' · 2FA activo' : ' · 2FA opcional'}${low ? html` · <span class="state pend">${u.respaldosRestantes} respaldos</span>` : ''}${u.offline ? html` · <span class="state pend">sin conexión</span>` : ''}`,
